@@ -107,9 +107,9 @@ async function paraJpeg(f) {
 // complementos de algumas telas: carregados depois do script da própria tela (assim a tela grande não precisa mudar)
 (function () {
   const EXTRAS = {
-    'instalacoes.html': ['js/agenda-extra.js?v=20261118a', 'js/obras-dias.js?v=20261125d'],
+    'instalacoes.html': ['js/agenda-extra.js?v=20261118a', 'js/obras-dias.js?v=20261125d', 'js/instalacoes-lista.js?v=20261130a'],
     'equipe.html': ['js/equipe-dias.js?v=20261125d'],
-    'financeiro.html': ['js/obra-resumo.js?v=20261118a'],
+    'financeiro.html': ['js/obra-resumo.js?v=20261118a', 'js/financeiro-receber.js?v=20261130a'],
     'conversas.html': ['js/leo-conversas.js?v=20261118a', 'js/conversas-ux.js?v=20261125b'],
     'crm.html': ['js/contrato-v2.js?v=20261124a', 'js/parcelas.js?v=20261125q', 'js/ganho-pagamento.js?v=20261125q'],
     'index.html': ['js/weg-kit.js?v=20261126b', 'js/weg-admin.js?v=20261126b', 'js/weg-proposta.js?v=20261126d', 'js/pagamento.js?v=20261125m', 'js/hibridos.js?v=20261126a'],
