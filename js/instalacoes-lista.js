@@ -56,7 +56,8 @@
     #lista-inst tr.clic { cursor:pointer; } #lista-inst tr.clic:hover td { background:#202020; }
     #lista-inst tr.mes td { background:#151515; color:var(--amarelo); font-weight:700; font-size:12px; text-transform:uppercase; letter-spacing:.05em; }
     #lista-inst .sab { color:var(--laranja); font-weight:700; }
-    @media (max-width:560px) { #inst-busca { width:100%; } }`;
+    @media (max-width:560px) { #inst-busca { width:100%; } }
+    html.inst-admin #card-dias-equipe { display:none !important; }`;
   document.head.appendChild(st);
 
   const barra = document.querySelector('#conteudo > .abas');
@@ -160,6 +161,8 @@
   carregar = async function () {
     const r = await _carregar.apply(this, arguments);
     marcarSabados();
+    // "Dias trabalhados da equipe": o admin vê na tela Equipe (com valores); aqui fica para quem cuida das obras
+    document.documentElement.classList.toggle('inst-admin', !!(typeof perfil !== 'undefined' && perfil && perfil.admin));
     if (L.modo === 'lista') { L.dados = null; buscarLista(); }
     return r;
   };
