@@ -110,7 +110,7 @@ async function paraJpeg(f) {
     'instalacoes.html': ['js/agenda-extra.js?v=20261118a', 'js/obras-dias.js?v=20261125d', 'js/instalacoes-lista.js?v=20261201a'],
     'equipe.html': ['js/equipe-dias.js?v=20261125d', 'js/equipe-areceber-dias.js?v=20261201a'],
     'financeiro.html': ['js/obra-resumo.js?v=20261118a', 'js/financeiro-receber.js?v=20261130a', 'js/financeiro-simples.js?v=20261203a'],
-    'conversas.html': ['js/leo-conversas.js?v=20261118a', 'js/conversas-ux.js?v=20261125b'],
+    'conversas.html': ['js/leo-conversas.js?v=20261118a', 'js/conversas-ux.js?v=20261125b', 'js/whatsapp-bsuid.js?v=20261204a'],
     'crm.html': ['js/contrato-v2.js?v=20261124a', 'js/parcelas.js?v=20261125q', 'js/ganho-pagamento.js?v=20261125q'],
     'index.html': ['js/weg-kit.js?v=20261126b', 'js/weg-admin.js?v=20261126b', 'js/weg-proposta.js?v=20261126d', 'js/pagamento.js?v=20261125m', 'js/hibridos.js?v=20261126a', 'js/kit-amarrado.js?v=20261202a'],
   };
