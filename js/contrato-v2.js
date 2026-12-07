@@ -3,6 +3,7 @@
 // no js/contrato.js só para reimprimir os contratos antigos exatamente como foram emitidos.
 // Modelo 2: preço à vista e a prazo com datas das parcelas, testemunhas, penalidades recíprocas, título executivo,
 // Anexo II (números de série) e, no parcelado direto, reserva de domínio (CC 521–528), inadimplemento/limitação remota e seguro.
+// Todos os contratos: Seguro Premium incluso (6 meses, parceria Aliança Renovável) na cláusula de garantia.
 
 async function abrirContrato(id) {
   const l = leads.find(x => x.id === id); if (!l) return;
@@ -331,6 +332,10 @@ function montarContratoPDF2(d, p, conc, conta, snap) {
   par('b) ' + (T.garantia_inversor || ''), { rec:4, just:true, depois:1.2 });
   par('c) ' + (T.garantia_servicos || ''), { rec:4, just:true });
   par('PARÁGRAFO SEGUNDO – Perdem a garantia os equipamentos que sofrerem intervenção, remoção ou alteração por terceiros não autorizados pela CONTRATADA.', { just:true });
+  // Seguro Premium incluso (parceria Energtech + Aliança Renovável): vale para todos os contratos
+  const segMeses = +T.seguro_premium_meses || 6, segParc = T.seguro_premium_parceiro || 'Aliança Renovável';
+  par(`PARÁGRAFO TERCEIRO – SEGURO PREMIUM INCLUSO: a CONTRATADA concede ao CONTRATANTE, sem custo adicional, ${segMeses} (${extenso(segMeses).replace(/ rea(l|is)$/, '')}) meses de seguro dos equipamentos, contados da conclusão da instalação, contratado por meio da parceria entre a CONTRATADA e a ${segParc}${T.seguro_seguradora ? ', com garantia da seguradora ' + T.seguro_seguradora : ''}. A cobertura abrange incêndio e explosão, vendaval, granizo, furacão e ciclone, impacto de veículos, queda de objetos, roubo ou furto qualificado, raio e danos elétricos, além de lucros cessantes quando o sistema ficar parado em reparo por mais de 10 (dez) dias, tudo nos limites e condições da apólice, que prevalecem sobre este resumo.`, { just:true });
+  par('PARÁGRAFO QUARTO – A análise e o pagamento das indenizações cabem exclusivamente à seguradora. A CONTRATADA auxilia o CONTRATANTE na comunicação do sinistro. Ao fim do período incluso, o CONTRATANTE poderá renovar o seguro diretamente' + (pc ? ', observada a Cláusula ' + nomeC(N.seguro) + '.' : ', se desejar.'), { just:true });
 
   clausula('VIGÊNCIA E RESCISÃO');
   par('Ao final do prazo de execução, conforme a Cláusula Quinta, e desde que finalizado o objeto deste contrato pela CONTRATADA e realizados todos os pagamentos pelo CONTRATANTE, conforme a Cláusula Segunda, considerar-se-á extinto o presente contrato, sem prejuízo ou penalidades para as partes.', { just:true });
@@ -369,15 +374,15 @@ function montarContratoPDF2(d, p, conc, conta, snap) {
     rubrica();
 
     clausula('DO SEGURO DOS EQUIPAMENTOS');
-    const plano = T.seguro_nome || 'Plano de Proteção Anual Solar';
+    const plano = T.seguro_nome || 'Seguro Premium';
     const segur = T.seguro_seguradora || '____________________________________';
-    par('Enquanto houver parcelas a pagar, o CONTRATANTE é obrigado a manter os equipamentos segurados contra roubo, furto, danos elétricos e fenômenos da natureza, com a CONTRATADA como beneficiária até a quitação.', { just:true });
+    par(`Enquanto houver parcelas a pagar, o CONTRATANTE é obrigado a manter os equipamentos segurados contra roubo, furto, danos elétricos e fenômenos da natureza, com a CONTRATADA como beneficiária até a quitação. Os primeiros ${segMeses} (${extenso(segMeses).replace(/ rea(l|is)$/, '')}) meses já estão cobertos pelo Seguro Premium incluso (cláusula GARANTIA, Parágrafo Terceiro).`, { just:true });
     const vs = +pc.seguro_valor || 0;
-    par(`PARÁGRAFO PRIMEIRO – O CONTRATANTE pode escolher livremente a seguradora. A CONTRATADA oferece o ${plano}, garantido pela seguradora ${segur}, no valor de ${vs ? rs(vs) : 'R$ ____________'} por ano${vs ? ', que podem ser pagos em 12 parcelas de R$ ' + brl(Math.round(vs / 12 * 100) / 100) : ''}. O CONTRATANTE escolhe:`, { just:true });
+    par(`PARÁGRAFO PRIMEIRO – Para o período seguinte, o CONTRATANTE pode escolher livremente a seguradora. A CONTRATADA oferece a renovação do ${plano}, garantido pela seguradora ${segur}, no valor de ${vs ? rs(vs) : 'R$ ____________'} por ano${vs ? ', que podem ser pagos em 12 parcelas de R$ ' + brl(Math.round(vs / 12 * 100) / 100) : ''}. O CONTRATANTE escolhe:`, { just:true });
     const mk = k => pc.seguro === k ? '(X)' : '(   )';
     par(`${mk('plano')} contratar o plano oferecido pela CONTRATADA;`, { rec:4, depois:1 });
-    par(`${mk('apolice')} apresentar, em até 10 (dez) dias após a instalação, uma apólice de outra seguradora com cobertura igual ou superior, com a CONTRATADA como beneficiária.`, { rec:4, just:true });
-    par('PARÁGRAFO SEGUNDO – O seguro deverá ser renovado todo ano até a quitação.', { just:true });
+    par(`${mk('apolice')} apresentar, com pelo menos 10 (dez) dias de antecedência do fim do período incluso, uma apólice de outra seguradora com cobertura igual ou superior, com a CONTRATADA como beneficiária.`, { rec:4, just:true });
+    par('PARÁGRAFO SEGUNDO – O seguro deverá ser renovado ao fim do período incluso e, depois, a cada ano, até a quitação.', { just:true });
     par('PARÁGRAFO TERCEIRO – Em caso de sinistro, a indenização será usada primeiro para pagar o saldo devedor com a CONTRATADA. O que sobrar será repassado ao CONTRATANTE.', { just:true });
     par(`PARÁGRAFO QUARTO – Se o seguro não for contratado ou não for renovado, isso é considerado inadimplemento e fica sujeito à Cláusula ${nomeC(N.inad)}.`, { just:true });
     rubrica();
@@ -473,7 +478,9 @@ async function abrirModeloContrato() {
     </div>
     <h3>Venda parcelada direto (boleto)</h3>
     <div class="grade">
-      ${campoT('seguro_nome', 'Nome do plano de proteção oferecido pela Energtech')}
+      <div><label>Seguro Premium incluso (meses)</label><input class="input" type="number" data-t="seguro_premium_meses" value="${esc(T.seguro_premium_meses || 6)}"></div>
+      ${campoT('seguro_premium_parceiro', 'Parceiro do Seguro Premium (em branco: Aliança Renovável)')}
+      ${campoT('seguro_nome', 'Nome do seguro oferecido para renovação (em branco: Seguro Premium)')}
       ${campoT('seguro_seguradora', 'Seguradora responsável pelo plano (nome e CNPJ). Em branco, o contrato sai com espaço para preencher')}
       <div><label>Atraso para limitar a geração (dias)</label><input class="input" type="number" data-t="limitacao_dias" value="${esc(T.limitacao_dias || 15)}"></div>
       <div><label>Atraso para vencimento antecipado / retomada (dias)</label><input class="input" type="number" data-t="retomada_dias" value="${esc(T.retomada_dias || 60)}"></div>
