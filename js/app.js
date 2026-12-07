@@ -330,6 +330,7 @@ function limparLeads() {
   leadsCache = []; leadSelecionado = null;
   const sel = document.getElementById('prop-lead');
   if (sel) sel.innerHTML = '<option value="">— Digitar dados manualmente —</option>';
+  const chip = document.getElementById('prop-lead-fixo'); if (chip) chip.style.display = 'none';
 }
 
 async function carregarLeads(manual) {
@@ -345,7 +346,7 @@ async function carregarLeads(manual) {
   if (error) {
     console.error('Supabase leads:', error);
     lista = lerLocal('etg_leads');
-    if (!lista) { avisoLead('⚠ Não foi possível carregar os clientes do DataCrazy.', true); return; }
+    if (!lista) { avisoLead('⚠ Não foi possível carregar a lista de clientes do CRM.', true); return; }
     avisoLead('📴 Sem internet — lista de clientes salva no aparelho.', true);
   } else gravarLocal('etg_leads', data);
   leadsCache = lista || [];
@@ -359,15 +360,79 @@ async function carregarLeads(manual) {
     return `<option value="${l.id}">${escHtml(l.nome || 'Sem nome')}${tel ? ' · ' + escHtml(tel) : ''}${tag}</option>`;
   }).join('');
   if (atual && leadsCache.some(l => l.id === atual)) sel.value = atual;
+  montarBuscaLead();
   if (manual) avisoLead(`${leadsCache.length} cliente(s) carregado(s).`, false);
-  // vindo do CRM (crm.html → "Nova proposta"): já seleciona o cliente
+  // vindo do CRM (crm.html → "Nova proposta"): o cliente já vem fixo, sem procurar na lista
   const doCrm = +new URLSearchParams(location.search).get('lead');
-  if (doCrm && !leadSelecionado && leadsCache.some(l => l.id === doCrm)) {
+  if (doCrm && (!leadSelecionado || leadSelecionado === doCrm) && leadsCache.some(l => l.id === doCrm)) {
     sel.value = doCrm; selecionarLead();
-    avisoLead('Cliente do CRM selecionado. Agora escolha o kit na tabela.', false);
+    fixarClienteCrm(leadsCache.find(l => l.id === doCrm));
+    avisoLead('', false);
     const fx = document.getElementById('aviso-crm');
     if (fx) { fx.textContent = '📋 Proposta para ' + (leadsCache.find(l => l.id === doCrm).nome || 'cliente do CRM') + ' — escolha o kit na tabela abaixo.'; fx.style.display = ''; }
+  } else if (leadSelecionado) mostrarClienteEscolhido();
+}
+
+// ── Escolha do cliente: campo de busca (digita o nome, telefone ou cidade) no lugar da lista comprida ──
+function rotuloLead(l) {
+  const tel = telBonito(l.telefone);
+  return (l.nome || 'Sem nome') + (tel ? ' · ' + tel : '') + (l.cidade ? ' · ' + l.cidade : '') + ' #' + l.id;
+}
+function montarBuscaLead() {
+  const sel = document.getElementById('prop-lead'); if (!sel) return;
+  sel.style.display = 'none';
+  let inp = document.getElementById('prop-lead-busca');
+  if (!inp) {
+    inp = document.createElement('input');
+    inp.id = 'prop-lead-busca'; inp.className = 'proposta-input'; inp.setAttribute('list', 'prop-lead-lista');
+    inp.placeholder = '🔎 Digite o nome, telefone ou cidade do cliente (ou deixe em branco e preencha abaixo)';
+    inp.autocomplete = 'off'; inp.style.flex = '1';
+    const dl = document.createElement('datalist'); dl.id = 'prop-lead-lista';
+    sel.parentNode.insertBefore(inp, sel); sel.parentNode.appendChild(dl);
+    const escolher = () => {
+      const m = /#(\d+)\s*$/.exec(inp.value);
+      const l = m && leadsCache.find(x => x.id === +m[1]);
+      if (!l) return;
+      sel.value = l.id; selecionarLead(); mostrarClienteEscolhido();
+    };
+    inp.addEventListener('change', escolher);
+    inp.addEventListener('input', () => { if (/#\d+\s*$/.test(inp.value)) escolher(); });
+    // nome digitado que não está no CRM: vira o nome do cliente novo (o lead é criado ao salvar)
+    inp.addEventListener('blur', () => {
+      const v = inp.value.trim(), nome = document.getElementById('prop-nome');
+      if (v && !/#\d+\s*$/.test(v) && nome && !nome.value.trim()) { nome.value = v; if (typeof validarProposta === 'function') validarProposta(); }
+    });
+    const rot = sel.closest('.proposta-lead') && sel.closest('.proposta-lead').querySelector('label');
+    if (rot) rot.textContent = 'Cliente (busca no CRM)';
+    const chip = document.createElement('div'); chip.id = 'prop-lead-fixo';
+    chip.style.cssText = 'display:none;flex:1;align-items:center;gap:10px;flex-wrap:wrap;background:#1e3a5f;border:1px solid #60a5fa;color:#bfdbfe;border-radius:8px;padding:8px 12px;font-size:14px';
+    sel.parentNode.insertBefore(chip, inp);
   }
+  const dl = document.getElementById('prop-lead-lista');
+  dl.innerHTML = leadsCache.map(l => `<option value="${escHtml(rotuloLead(l))}"></option>`).join('');
+}
+function mostrarClienteEscolhido(doCrm) {
+  const l = leadsCache.find(x => x.id === leadSelecionado);
+  const chip = document.getElementById('prop-lead-fixo'), inp = document.getElementById('prop-lead-busca');
+  if (!chip || !inp) return;
+  if (!l) { chip.style.display = 'none'; inp.style.display = ''; return; }
+  const tel = telBonito(l.telefone);
+  chip.innerHTML = `<span>👤 <b style="color:#fff">${escHtml(l.nome || 'Sem nome')}</b>${tel ? ' · ' + escHtml(tel) : ''}${l.cidade ? ' · ' + escHtml(l.cidade) : ''}${doCrm ? ' <span style="opacity:.75">(cliente do CRM)</span>' : ''}</span>`
+    + `<button type="button" class="btn-loc" style="margin-left:auto" onclick="trocarClienteProposta()">Trocar cliente</button>`;
+  chip.style.display = 'flex'; inp.style.display = 'none';
+}
+function fixarClienteCrm(l) { if (l) mostrarClienteEscolhido(true); }
+function trocarClienteProposta() {
+  if (!confirm('Trocar o cliente desta proposta? Os dados preenchidos abaixo serão apagados.')) return;
+  leadSelecionado = null;
+  const sel = document.getElementById('prop-lead'); if (sel) sel.value = '';
+  ['prop-nome','prop-email','prop-telefone','prop-cpf','prop-endereco','prop-cep','prop-uc','prop-concessionaria','prop-titular-uc']
+    .forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
+  const chip = document.getElementById('prop-lead-fixo'), inp = document.getElementById('prop-lead-busca');
+  if (chip) chip.style.display = 'none';
+  if (inp) { inp.style.display = ''; inp.value = ''; inp.focus(); }
+  const fx = document.getElementById('aviso-crm'); if (fx) fx.style.display = 'none';
+  if (typeof validarProposta === 'function') validarProposta();
 }
 
 function avisoLead(txt, erro) {
@@ -382,11 +447,11 @@ function atualizarBlocoLead() {
   if (!linha) return;
   if (perfil && perfil.vendedor) {
     linha.style.display = '';
-    avisoLead('Escolha um cliente qualificado no DataCrazy ou preencha manualmente.', false);
+    avisoLead('Digite o nome do cliente para buscar no CRM, ou preencha os dados abaixo.', false);
   } else {
     linha.style.display = 'none';
     avisoLead(perfil ? 'Seu usuário ainda não está cadastrado como vendedor. Fale com o administrador.'
-                     : 'Entre com seu login (no topo da página) para escolher clientes do DataCrazy e salvar o orçamento.', true);
+                     : 'Entre com seu login (no topo da página) para escolher clientes do CRM e salvar o orçamento.', true);
   }
 }
 
@@ -598,6 +663,7 @@ async function carregarRevisao(id) {
   leadSelecionado = o.lead_id || null;
   const ldr = leadSelecionado ? await garantirLead(leadSelecionado) : null;
   const sl = document.getElementById('prop-lead'); if (sl && leadSelecionado) sl.value = leadSelecionado;
+  if (leadSelecionado) { montarBuscaLead(); mostrarClienteEscolhido(); }
   pre('prop-nome', o.cliente_nome !== 'Cliente' ? o.cliente_nome : ''); pre('prop-email', o.email); pre('prop-telefone', telBonito(o.telefone || ''));
   pre('prop-cidade', o.cidade); pre('prop-cpf', dd.cpf_cnpj || c.cpf); pre('prop-endereco', c.endereco); pre('prop-cep', c.cep); pre('prop-uc', c.uc); pre('prop-concessionaria', c.concessionaria); pre('prop-titular-uc', c.titular_uc);
   // proposta antiga sem os dados do cliente (ex.: importada do Luvik): completa o que estiver vazio com a ficha do lead
