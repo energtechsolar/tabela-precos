@@ -107,7 +107,7 @@ async function paraJpeg(f) {
 // complementos de algumas telas: carregados depois do script da própria tela (assim a tela grande não precisa mudar)
 (function () {
   const EXTRAS = {
-    'instalacoes.html': ['js/agenda-extra.js?v=20261118a', 'js/obras-dias.js?v=20261125d', 'js/instalacoes-lista.js?v=20261201a'],
+    'instalacoes.html': ['js/agenda-extra.js?v=20261118a', 'js/obras-dias.js?v=20261125d', 'js/instalacoes-lista.js?v=20261201a', 'js/instalacoes-calendario.js?v=20261207a'],
     'equipe.html': ['js/equipe-dias.js?v=20261125d', 'js/equipe-areceber-dias.js?v=20261201a'],
     'financeiro.html': ['js/obra-resumo.js?v=20261118a', 'js/financeiro-receber.js?v=20261130a', 'js/financeiro-simples.js?v=20261203a'],
     'conversas.html': ['js/leo-conversas.js?v=20261118a', 'js/conversas-ux.js?v=20261125b', 'js/whatsapp-bsuid.js?v=20261204a'],
