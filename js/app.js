@@ -339,7 +339,7 @@ async function carregarLeads(manual) {
   if (btn) { btn.disabled = true; btn.textContent = '⏳'; }
   const { data, error } = await sb.from('leads')
     .select('id, nome, telefone, email, cidade, status, recebido_em, cpf_cnpj, endereco, cep, uc, concessionaria, titular_uc')
-    .order('recebido_em', { ascending:false }).limit(300);
+    .eq('arquivado', false).order('recebido_em', { ascending:false }).limit(1000);
   if (btn) { btn.disabled = false; btn.textContent = '🔄'; }
   let lista = data;
   if (error) {
@@ -349,6 +349,9 @@ async function carregarLeads(manual) {
     avisoLead('📴 Sem internet — lista de clientes salva no aparelho.', true);
   } else gravarLocal('etg_leads', data);
   leadsCache = lista || [];
+  // cliente pedido pelo CRM (ou da proposta em revisão) que ficou fora da lista (antigo ou arquivado): busca só ele
+  const pedido = +new URLSearchParams(location.search).get('lead') || leadSelecionado;
+  if (pedido && !leadsCache.some(l => l.id === pedido)) await garantirLead(pedido);
   const atual = leadSelecionado;
   sel.innerHTML = '<option value="">— Digitar dados manualmente —</option>' + leadsCache.map(l => {
     const tel = telBonito(l.telefone);
@@ -385,6 +388,21 @@ function atualizarBlocoLead() {
     avisoLead(perfil ? 'Seu usuário ainda não está cadastrado como vendedor. Fale com o administrador.'
                      : 'Entre com seu login (no topo da página) para escolher clientes do DataCrazy e salvar o orçamento.', true);
   }
+}
+
+// busca um cliente que não veio na lista (lead antigo, arquivado ou de venda importada) e põe no topo
+async function garantirLead(id) {
+  if (!id || !sb || leadsCache.some(l => l.id === id)) return leadsCache.find(l => l.id === id) || null;
+  const { data } = await sb.from('leads').select('id, nome, telefone, email, cidade, status, recebido_em, cpf_cnpj, endereco, cep, uc, concessionaria, titular_uc').eq('id', id).maybeSingle();
+  if (!data) return null;
+  leadsCache.unshift(data);
+  const sel = document.getElementById('prop-lead');
+  if (sel && !sel.querySelector('option[value="' + id + '"]')) {
+    const op = document.createElement('option'); op.value = id;
+    op.textContent = (data.nome || 'Sem nome') + (data.telefone ? ' · ' + telBonito(data.telefone) : '');
+    sel.insertBefore(op, sel.options[1] || null);
+  }
+  return data;
 }
 
 function selecionarLead() {
@@ -578,9 +596,14 @@ async function carregarRevisao(id) {
   selecionarLinha(tipo, idx, lista[idx]);
   // cliente
   leadSelecionado = o.lead_id || null;
+  const ldr = leadSelecionado ? await garantirLead(leadSelecionado) : null;
   const sl = document.getElementById('prop-lead'); if (sl && leadSelecionado) sl.value = leadSelecionado;
   pre('prop-nome', o.cliente_nome !== 'Cliente' ? o.cliente_nome : ''); pre('prop-email', o.email); pre('prop-telefone', telBonito(o.telefone || ''));
   pre('prop-cidade', o.cidade); pre('prop-cpf', dd.cpf_cnpj || c.cpf); pre('prop-endereco', c.endereco); pre('prop-cep', c.cep); pre('prop-uc', c.uc); pre('prop-concessionaria', c.concessionaria); pre('prop-titular-uc', c.titular_uc);
+  // proposta antiga sem os dados do cliente (ex.: importada do Luvik): completa o que estiver vazio com a ficha do lead
+  if (ldr) { const vazio = (el, v) => { const e = document.getElementById(el); if (e && !e.value && v) e.value = el === 'prop-telefone' ? telBonito(v) : v; };
+    vazio('prop-nome', ldr.nome); vazio('prop-email', ldr.email); vazio('prop-telefone', ldr.telefone); vazio('prop-cidade', ldr.cidade); vazio('prop-cpf', ldr.cpf_cnpj);
+    vazio('prop-endereco', ldr.endereco); vazio('prop-cep', ldr.cep); vazio('prop-uc', ldr.uc); vazio('prop-concessionaria', ldr.concessionaria); vazio('prop-titular-uc', ldr.titular_uc); }
   if (dd.conta_atual) sincronizarConta(String(dd.conta_atual), null);
   pre('prop-conta-meta', dd.conta_meta); pre('prop-consumo', dd.consumo_kwh);
   pre('prop-orientacao', dd.orientacao); pre('prop-estrutura', dd.estrutura);
