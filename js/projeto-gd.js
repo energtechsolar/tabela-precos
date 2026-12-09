@@ -410,6 +410,35 @@ async function baixarImagem(path) {
     return await new Promise(ok => { const r = new FileReader(); r.onload = () => ok(r.result); r.readAsDataURL(data); });
   } catch (e) { return null; }
 }
+let LEAD_ID = null, PROJ_ID = null, sujo = false;
+const CAMPOS = () => [...document.querySelectorAll('#form input[id], #form select[id], #form textarea[id]')].filter(el => el.type !== 'file');
+function estadoAtual() {
+  const f = {}; CAMPOS().forEach(el => f[el.id] = el.type === 'checkbox' ? el.checked : el.value);
+  return { versao: 1, campos: f, inversores: INV, norma_manual: normaManual };
+}
+function aplicarEstado(st) {
+  if (!st || !st.campos) return;
+  Object.entries(st.campos).forEach(([id, val]) => { const el = $(id); if (!el || el.type === 'file') return; if (el.type === 'checkbox') el.checked = !!val; else el.value = val; });
+  if (Array.isArray(st.inversores) && st.inversores.length) INV = st.inversores;
+  normaManual = !!st.norma_manual;
+}
+async function salvarProjeto() {
+  const msg = $('salvar-msg');
+  if (!LEAD_ID) { msg.textContent = 'Abra pelo botão "📐 Projeto" na ficha do cliente para salvar no CRM.'; msg.style.color = '#f87171'; return; }
+  const { data: ses } = await sb.auth.getSession();
+  const st = { ...estadoAtual(), salvo_em: new Date().toISOString(), salvo_por: ses && ses.session ? ses.session.user.email : null };
+  msg.textContent = '⏳ Salvando…'; msg.style.color = '#e0e0e0';
+  let r;
+  if (PROJ_ID) r = await sb.from('projetos').update({ projeto_gd: st }).eq('id', PROJ_ID).select('id');
+  else r = await sb.from('projetos').insert({ lead_id: LEAD_ID, projeto_gd: st }).select('id');
+  if (r.error || !r.data || !r.data.length) { msg.textContent = '⚠ Não salvou' + (r.error ? ': ' + r.error.message : ' (só engenharia e administrador podem salvar o projeto)'); msg.style.color = '#f87171'; return; }
+  PROJ_ID = r.data[0].id; sujo = false;
+  msg.textContent = '✓ Projeto salvo no CRM às ' + new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }); msg.style.color = '#bbf7d0';
+}
+window.addEventListener('beforeunload', ev => { if (sujo && LEAD_ID) { ev.preventDefault(); ev.returnValue = ''; } });
+$('form').addEventListener('input', () => { sujo = true; });
+$('form').addEventListener('change', () => { sujo = true; });
+
 async function carregarDoCrm() {
   const id = +new URLSearchParams(location.search).get('lead');
   if (!id) { aviso('Sem cliente do CRM: preencha os dados à mão (ou abra pelo botão "📐 Projeto" na ficha do negócio ganho).'); return; }
@@ -419,6 +448,9 @@ async function carregarDoCrm() {
   aviso('Carregando dados do cliente…');
   const { data: l, error } = await sb.from('leads').select('*').eq('id', id).maybeSingle();
   if (error || !l) { aviso('Não consegui abrir o cliente nº ' + id + (error ? ': ' + error.message : ''), true); return; }
+  LEAD_ID = id;
+  const pj = ((await sb.from('projetos').select('id, projeto_gd').eq('lead_id', id).order('id').limit(1)).data || [])[0] || null;
+  if (pj) PROJ_ID = pj.id;
   let o = null;
   if (l.orcamento_ganho_id) o = (await sb.from('orcamentos').select('*').eq('id', l.orcamento_ganho_id).maybeSingle()).data;
   if (!o) o = ((await sb.from('orcamentos').select('*').eq('lead_id', id).order('criado_em', { ascending: false }).limit(1)).data || [])[0] || null;
@@ -466,13 +498,17 @@ async function carregarDoCrm() {
   // foto do padrão
   const fp = docs.filter(x => x.tipo === 'padrao' && x.path).pop();
   if (fp) { const img = await baixarImagem(fp.path); if (img) IMG.imgpad = img; }
-  renderInvs(); normaManual = false; desenhar();
+  normaManual = false;
+  const salvo = pj && pj.projeto_gd;
+  if (salvo) aplicarEstado(salvo);
+  renderInvs(); desenhar(); sujo = false;
   const falta = [];
   if (!loc) falta.push('localização');
   if (!fat || !cls) falta.push('tipo do padrão (confira mono/bi/tri e a tensão)');
   if (!fp) falta.push('foto do padrão');
   if (!$('mfab').value || !INV.every(x => x.fab)) falta.push('marca/modelo do módulo e do inversor');
   falta.push('dados elétricos do módulo e do inversor (datasheet)', 'disjuntor geral e cabo do padrão');
+  if (salvo) { aviso(`✓ ${l.nome}: projeto salvo em ${new Date(salvo.salvo_em).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}${salvo.salvo_por ? ' por ' + salvo.salvo_por : ''} (foto do padrão vem da ficha; outras figuras anexe de novo).`); return; }
   aviso(`✓ ${l.nome} carregado${o ? ' · proposta Nº ' + String(o.id).padStart(5, '0') + ' · ' + (o.kwp || '') + ' kWp' : ''}. Confira: ${falta.join(', ')}.`);
 }
 
@@ -480,5 +516,5 @@ $('data').valueAsDate = new Date();
 renderInvs();
 desenhar();
 carregarDoCrm();
-window.aba = aba; window.addInv = addInv; window.delInv = delInv;
+window.salvarProjeto = salvarProjeto; window.aba = aba; window.addInv = addInv; window.delInv = delInv;
 })();
