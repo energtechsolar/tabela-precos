@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://cmrndntnaaooapbdmgip.supabase.co; worker-src 'self' blob:;">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@600;700;900&display=swap" rel="stylesheet">
+<title>Projeto GD — Energtech</title>
+<style>
+  :root { --amarelo:#FFC107; --bg:#0f0f0f; --card:#1a1a1a; --card2:#222; --borda:#2e2e2e; --texto:#e0e0e0; --muted:#8a8a8a; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--texto); font-family:Arial, Helvetica, sans-serif; }
+  .topo { background:var(--amarelo); color:#111; padding:12px 18px; font-weight:900; font-size:18px; }
+  .wrap { display:grid; grid-template-columns:340px 1fr; gap:14px; padding:14px; }
+  .form { background:var(--card); border:1px solid var(--borda); border-radius:12px; padding:14px; max-height:calc(100vh - 80px); overflow-y:auto; }
+  .form h3 { color:var(--amarelo); font-size:13px; letter-spacing:.08em; text-transform:uppercase; margin:14px 0 6px; }
+  .form h3:first-child { margin-top:0; }
+  label { display:block; font-size:11px; color:var(--muted); margin:6px 0 2px; }
+  input, select { width:100%; background:var(--card2); color:var(--texto); border:1px solid var(--borda); border-radius:6px; padding:6px 8px; font-size:13px; }
+  .g2 { display:grid; grid-template-columns:1fr 1fr; gap:6px; }
+  .btn { background:var(--amarelo); color:#111; border:none; border-radius:8px; padding:10px 14px; font-weight:900; cursor:pointer; width:100%; margin-top:12px; }
+  .avisos { font-size:12px; margin-top:10px; }
+  .avisos div { background:#3b2a05; border:1px solid #a16207; color:#fde68a; border-radius:6px; padding:6px 8px; margin-top:6px; }
+  .avisos div.ok { background:#052e16; border-color:#166534; color:#bbf7d0; }
+  .folha { background:#fff; border-radius:6px; overflow:auto; }
+  .folha svg { display:block; width:100%; height:auto; }
+  @media (max-width:900px) { .wrap { grid-template-columns:1fr; } .form { max-height:none; } }
+  .abas { display:flex; gap:6px; margin-bottom:10px; }
+  .abas button { background:var(--card2); color:var(--texto); border:1px solid var(--borda); border-radius:8px; padding:8px 14px; cursor:pointer; font-weight:700; }
+  .abas button.ativa { background:var(--amarelo); color:#111; border-color:var(--amarelo); }
+  .direita { min-width:0; }
+  .inv { background:#141414; border:1px solid var(--borda); border-left:3px solid var(--amarelo); border-radius:8px; padding:8px 10px; margin-top:8px; }
+  .inv-topo { display:flex; justify-content:space-between; align-items:center; font-weight:700; color:var(--amarelo); font-size:12px; }
+  .inv-topo button { background:none; border:1px solid #7f1d1d; color:#f87171; border-radius:6px; cursor:pointer; font-size:11px; padding:2px 6px; }
+  body.ver-mem #folha, body.ver-uni #memorial { display:none; }
+  /* memorial (A4 em pé) */
+  #memorial { background:#e5e5e5; padding:12px; border-radius:6px; }
+  .pag { background:#fff; color:#111; width:210mm; min-height:297mm; margin:0 auto 12px; padding:22mm 20mm 20mm 25mm; font-family:Arial, Helvetica, sans-serif; font-size:11pt; line-height:1.55; position:relative; box-shadow:0 2px 8px rgba(0,0,0,.25); }
+  .pag h1 { font-size:13pt; margin:0 0 10px; } .pag h2 { font-size:11.5pt; margin:16px 0 6px; }
+  .pag p { text-align:justify; text-indent:1.25cm; margin:0 0 8px; }
+  .pag table { border-collapse:collapse; margin:8px auto 12px; font-size:10pt; }
+  .pag td, .pag th { border:1px solid #333; padding:3px 8px; }
+  .pag th { background:#f0f0f0; }
+  .pag .fig { text-align:center; font-size:9pt; margin:6px 0 4px; }
+  .pag .ph { border:2px dashed #bbb; color:#888; text-align:center; padding:40px 10px; margin:6px auto 12px; width:80%; font-size:10pt; }
+  .pag .ph img, .pag img.foto { max-width:100%; max-height:120mm; display:block; margin:0 auto; }
+  .pag .eq { text-align:center; font-family:'Times New Roman', serif; font-size:12pt; margin:6px 0; }
+  .pag .rod { position:absolute; bottom:10mm; left:25mm; right:20mm; border-top:1px solid #333; text-align:center; font-size:9pt; padding-top:2px; }
+  .pag .capa { text-align:center; padding-top:70mm; }
+  .pag .assin { margin-top:28mm; } .pag .assin div { border-top:1px solid #111; width:90mm; padding-top:3px; margin-top:24mm; font-size:10pt; }
+  .pag ul { margin:4px 0 8px 1cm; padding:0; }
+  @media print {
+    @page uni { size:A4 landscape; margin:0; }
+    @page mem { size:A4 portrait; margin:0; }
+    body { background:#fff; }
+    .topo, .form, .abas, #topo { display:none !important; }
+    .wrap { display:block; padding:0; }
+    .folha { border-radius:0; page:uni; }
+    .folha svg { width:297mm; height:210mm; }
+    #memorial { background:none; padding:0; page:mem; }
+    .pag { box-shadow:none; margin:0; width:210mm; height:297mm; page-break-after:always; overflow:hidden; }
+    .pag .ph:not(.tem) { display:none; }
+  }
+</style>
+</head>
+<body class="ver-uni">
+<div class="header" style="display:none"><div id="header-links"></div></div>
+<div class="topo" style="background:#151515;color:var(--amarelo);font-size:16px;display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center">📐 Projeto GD — unifilar e memorial <span id="crm-status" style="font-size:12px;font-weight:400"></span></div>
+<div class="wrap">
+  <div class="form" id="form">
+    <h3>Cliente / obra</h3>
+    <label>Nome</label><input id="cli" value="Valdinei Luiz Lorenzetti">
+    <label>Endereço da obra (rua, nº)</label><input id="end" value="Linha São Roque, s/n">
+    <div class="g2"><div><label>Bairro / localidade</label><input id="bai" value="Interior"></div><div><label>CEP</label><input id="cep" value="89850-000"></div></div>
+    <div class="g2"><div><label>Latitude</label><input id="lat" value="-27,7258"></div><div><label>Longitude</label><input id="lon" value="-52,7204"></div></div>
+    <div class="g2"><div><label>Cidade</label><input id="cid" value="Quilombo"></div><div><label>UF</label><input id="uf" value="SC"></div></div>
+    <div class="g2"><div><label>UC</label><input id="uc" value=""></div><div><label>Concessionária</label><select id="conc"><option>Celesc</option><option value="RGE">RGE (CPFL)</option><option>Copel</option><option>Creluz</option><option value="Outra">Cooperativa / outra</option></select></div></div>
+
+    <h3>Módulos</h3>
+    <div class="g2"><div><label>Fabricante</label><input id="mfab" value="BYD"></div><div><label>Modelo</label><input id="mmod" value="BYD610"></div></div>
+    <div class="g2"><div><label>Potência (Wp)</label><input id="mwp" type="number" value="610"></div><div><label>Células</label><input id="mcel" type="number" value="132"></div></div>
+    <div class="g2"><div><label>Vmp (V)</label><input id="mvmp" type="number" step="0.1" value="45.2"></div><div><label>Imp (A)</label><input id="mimp" type="number" step="0.01" value="13.5"></div></div>
+    <div class="g2"><div><label>Voc (V)</label><input id="mvoc" type="number" step="0.1" value="53.9"></div><div><label>Isc (A)</label><input id="misc" type="number" step="0.01" value="14.2"></div></div>
+    <div class="g2"><div><label>Dimensões</label><input id="mdim" value="2382x1134x30 mm"></div><div><label>Eficiência</label><input id="mef" value="22,6%"></div></div>
+    <div class="g2"><div><label>Coef. temp. Voc (%/°C)</label><input id="mbv" type="number" step="0.01" value="-0.25"></div><div><label>Coef. temp. Isc (%/°C)</label><input id="mai" type="number" step="0.01" value="0.05"></div></div>
+
+    <h3>Padrão de entrada</h3>
+    <label>Tipo de atendimento</label>
+    <select id="pad"><option value="mono220">Monofásico 220 V (F+N)</option><option value="bi220">Bifásico 220/127 V (2F+N)</option><option value="bi380">Bifásico 380/220 V (2F+N)</option><option value="tri380" selected>Trifásico 380/220 V (3F+N)</option><option value="tri220">Trifásico 220/127 V (3F+N)</option></select>
+    <div class="g2"><div><label>Disjuntor geral (A)</label><input id="dg" type="number" value="63"></div><div><label>Cabo do padrão (mm²)</label><input id="cp" type="number" value="16"></div></div>
+
+    <h3>Inversores</h3>
+    <div id="invs"></div>
+    <button type="button" class="btn" style="background:var(--card2);color:var(--amarelo);border:1px dashed var(--amarelo);margin-top:6px" onclick="addInv()">+ Inversor</button>
+    <label style="display:flex;gap:6px;align-items:center;color:var(--texto);font-size:12px;margin-top:8px"><input id="sbcc" type="checkbox" style="width:auto"> Incluir string box CC externa (opcional)</label>
+    <label style="display:flex;gap:6px;align-items:center;color:var(--texto);font-size:12px;margin-top:6px"><input id="dpsn" type="checkbox" checked style="width:auto"> DPS também no neutro (QDCA)</label>
+
+    <h3>Memorial — instalação</h3>
+    <label>Tipo de instalação dos módulos</label>
+    <select id="estr"><option value="fibro">Telhado de fibrocimento</option><option value="metal">Telhado metálico (trapezoidal)</option><option value="ceram">Telhado cerâmico / colonial</option><option value="solo">Estrutura de solo</option><option value="laje">Laje</option></select>
+    <div class="g2"><div><label>Cabo CC: distância módulos→inversor (m)</label><input id="lcc" type="number" value="25"></div><div><label>Cabo CA: inversor→padrão (m)</label><input id="lca" type="number" value="12"></div></div>
+    <label>Norma da concessionária (editável)</label><textarea id="norma" rows="3" style="width:100%;background:var(--card2);color:var(--texto);border:1px solid var(--borda);border-radius:6px;padding:6px 8px;font-size:12px"></textarea>
+    <label>Figura: localização (print do Google Earth)</label><input id="imgloc" type="file" accept="image/*">
+    <label>Figura: padrão de entrada (foto)</label><input id="imgpad" type="file" accept="image/*">
+    <label>Figura: disposição dos módulos (opcional)</label><input id="imgarr" type="file" accept="image/*">
+
+    <h3>Responsável técnico</h3>
+    <label>Nome</label><input id="rt" value="Eider Balena — Eng. Eletricista">
+    <div class="g2"><div><label>CREA</label><input id="crea" value="CREA-SC 171497-7"></div><div><label>ART</label><input id="art" value=""></div></div>
+    <label>Data</label><input id="data" type="date">
+
+    <div class="avisos" id="avisos"></div>
+    <button class="btn" onclick="window.print()" id="btn-imp">🖨 Imprimir / salvar PDF</button>
+  </div>
+  <div class="direita">
+    <div class="abas"><button id="ab-uni" class="ativa" onclick="aba('uni')">Diagrama unifilar</button><button id="ab-mem" onclick="aba('mem')">Memorial descritivo</button></div>
+    <div class="folha" id="folha"></div>
+    <div id="memorial"></div>
+  </div>
+</div>
+
+<script src="js/comum.js?v=20261209a"></script>
+<script src="js/projeto-gd.js?v=20261209a"></script>
+</body>
+</html>
