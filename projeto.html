@@ -2,7 +2,7 @@
 <html lang="pt-BR">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://cmrndntnaaooapbdmgip.supabase.co; worker-src 'self' blob:;">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://cmrndntnaaooapbdmgip.supabase.co; connect-src 'self' https://cmrndntnaaooapbdmgip.supabase.co; worker-src 'self' blob:;">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@600;700;900&display=swap" rel="stylesheet">
@@ -74,6 +74,7 @@
     <label>Endereço da obra (rua, nº)</label><input id="end" value="Linha São Roque, s/n">
     <div class="g2"><div><label>Bairro / localidade</label><input id="bai" value="Interior"></div><div><label>CEP</label><input id="cep" value="89850-000"></div></div>
     <div class="g2"><div><label>Latitude</label><input id="lat" value="-27,7258"></div><div><label>Longitude</label><input id="lon" value="-52,7204"></div></div>
+    <button type="button" class="btn" style="background:var(--card2);color:var(--amarelo);border:1px solid var(--amarelo);margin-top:6px;padding:7px" onclick="abrirMapa()">🛰 Escolher no mapa e salvar a imagem</button>
     <div class="g2"><div><label>Cidade</label><input id="cid" value="Quilombo"></div><div><label>UF</label><input id="uf" value="SC"></div></div>
     <div class="g2"><div><label>UC</label><input id="uc" value=""></div><div><label>Concessionária</label><select id="conc"><option>Celesc</option><option value="RGE">RGE (CPFL)</option><option>Copel</option><option>Creluz</option><option value="Outra">Cooperativa / outra</option></select></div></div>
 
