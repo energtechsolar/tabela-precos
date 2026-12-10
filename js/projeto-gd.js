@@ -47,6 +47,7 @@ function renderInvs() {
   const campo = (i, k, rot, t = 'text', ex = '') => `<div><label>${rot}</label><input data-i="${i}" data-k="${k}" type="${t}" value="${esc(INV[i][k])}" ${ex}></div>`;
   $('invs').innerHTML = INV.map((x, i) => `<div class="inv">
     <div class="inv-topo"><span>Inversor ${i + 1}</span>${INV.length > 1 ? `<button type="button" onclick="delInv(${i})">remover</button>` : ''}</div>
+    <label>Inversor do cadastro</label><div style="display:flex;gap:6px"><select data-i="${i}" data-k="eq" style="flex:1"><option value="">— escolher do cadastro —</option>${EQ.inversor.map(e => `<option value="${e.id}"${String(x.eq) === String(e.id) ? ' selected' : ''}>${esc(Equip.rotulo(e))}</option>`).join('')}</select><button type="button" title="Cadastrar inversor pelo datasheet" onclick="novoEquip('inversor', ${i})" style="width:auto;background:var(--card2);color:var(--amarelo);border:1px solid var(--amarelo);border-radius:6px;cursor:pointer">+ Novo</button></div>
     <div class="g2">${campo(i, 'fab', 'Fabricante')}${campo(i, 'mod', 'Modelo')}</div>
     <div class="g2">${campo(i, 'kw', 'Potência CA (kW)', 'number', 'step="0.1"')}${campo(i, 'imax', 'Corrente máx. saída (A)', 'number', 'step="0.1" placeholder="auto"')}</div>
     <div class="g2">${campo(i, 's1', 'Módulos MPPT 1', 'number')}${campo(i, 's2', 'Módulos MPPT 2 (0 = não usa)', 'number')}</div>
@@ -56,11 +57,68 @@ function renderInvs() {
   </div>`).join('');
 }
 $('invs').addEventListener('input', ev => { const t = ev.target; if (t.dataset.k) { INV[+t.dataset.i][t.dataset.k] = t.value; desenhar(); } });
-$('invs').addEventListener('change', ev => { const t = ev.target; if (t.dataset.k) { INV[+t.dataset.i][t.dataset.k] = t.value; desenhar(); } });
+$('invs').addEventListener('change', ev => { const t = ev.target; if (!t.dataset.k) return; if (t.dataset.k === 'eq') { aplicarInversor(+t.dataset.i, t.value); return; } INV[+t.dataset.i][t.dataset.k] = t.value; desenhar(); });
 $('pad').addEventListener('change', () => { renderInvs(); desenhar(); });
 document.querySelectorAll('#form > input, #form > select, #form > textarea, #form .g2 input, #form .g2 select, #sbcc, #dpsn, #data, #estr, #conc').forEach(el => {
   if (!el.closest('#invs')) el.addEventListener('input', desenhar);
 });
+
+// ── Cadastro de equipamentos (js/equip-cat.js): escolher módulo e inversor preenche os dados do datasheet ──
+let EQ = { modulo: [], inversor: [] };
+const fmtBr = (x, d = 2) => (x === null || x === undefined) ? '' : String(+(+x).toFixed(d)).replace('.', ',');
+async function carregarCatalogo() {
+  if (typeof Equip === 'undefined' || typeof sb === 'undefined' || !sb) return;
+  try { const { data } = await sb.auth.getSession(); if (!data || !data.session) return;
+    EQ.modulo = await Equip.listar('modulo'); EQ.inversor = await Equip.listar('inversor'); } catch (e) { return; }
+  const sel = $('mequip'), atual = sel.value;
+  sel.innerHTML = '<option value="">— escolher do cadastro —</option>' + EQ.modulo.map(e => `<option value="${e.id}">${esc(Equip.rotulo(e))}</option>`).join('');
+  sel.value = atual; renderInvs();
+}
+function aplicarModulo(id) {
+  const e = EQ.modulo.find(x => String(x.id) === String(id)); if (!e) return;
+  const d = e.dados || {}, put = (k, val) => { if (val !== null && val !== undefined && val !== '') $(k).value = val; };
+  $('mequip').value = e.id; put('mfab', e.fabricante); put('mmod', e.modelo); put('mwp', d.pmax_w); put('mcel', d.celulas);
+  put('mvmp', d.vmp_v); put('mimp', d.imp_a); put('mvoc', d.voc_v); put('misc', d.isc_a);
+  if (d.comprimento_mm && d.largura_mm) $('mdim').value = `${d.comprimento_mm}x${d.largura_mm}${d.espessura_mm ? 'x' + d.espessura_mm : ''} mm`;
+  if (d.eficiencia_pct) $('mef').value = fmtBr(d.eficiencia_pct, 2) + '%';
+  put('mbv', d.coef_voc); put('mai', d.coef_isc);
+  sujo = true; desenhar();
+}
+function aplicarInversor(i, id) {
+  const e = EQ.inversor.find(x => String(x.id) === String(id)), x = INV[i]; if (!x) return;
+  x.eq = id || '';
+  if (e) {
+    const d = e.dados || {};
+    x.fab = e.fabricante; x.mod = e.modelo;
+    if (d.potencia_ca_w) x.kw = +(d.potencia_ca_w / 1000).toFixed(2);
+    if (d.corrente_ca_max_a) x.imax = d.corrente_ca_max_a;
+    if (d.mppt_min_v && d.mppt_max_v) x.impp = `${d.mppt_min_v}–${d.mppt_max_v}`;
+    if (d.tensao_partida_v) x.ipart = String(d.tensao_partida_v);
+    if (d.corrente_max_mppt_a) x.iin = String(d.corrente_max_mppt_a);
+    if (d.eficiencia_max_pct) x.ef = fmtBr(d.eficiencia_max_pct, 1) + '%';
+    x.vcc = d.tensao_cc_max_v || ''; x.nmppt = d.n_mppt || ''; x.fases = d.fases || '';
+  }
+  sujo = true; renderInvs(); desenhar();
+}
+async function novoEquip(tipo, i) {
+  Equip.abrirCadastro(tipo, null, async reg => {
+    await carregarCatalogo();
+    if (tipo === 'modulo') aplicarModulo(reg.id); else aplicarInversor(i, reg.id);
+  });
+}
+// venda do CRM: tenta achar no cadastro o módulo (mesma potência e marca) e o inversor (mesma potência e marca)
+function casarCatalogo(wp, marcaMod, kwInv, marcaInv) {
+  const tem = (a, b) => a && b && String(a).toLowerCase().split(/[\s,]+/).some(p => p.length > 2 && String(b).toLowerCase().includes(p));
+  if (wp && !$('mequip').value) {
+    const c = EQ.modulo.filter(e => +e.dados?.pmax_w === +wp), m = c.filter(e => tem(marcaMod, e.fabricante));
+    const esc1 = m.length === 1 ? m[0] : c.length === 1 ? c[0] : null; if (esc1) aplicarModulo(esc1.id);
+  }
+  if (kwInv) INV.forEach((x, i) => {
+    if (x.eq) return;
+    const c = EQ.inversor.filter(e => Math.abs((e.dados?.potencia_ca_w || 0) / 1000 - kwInv) < 0.05), m = c.filter(e => tem(marcaInv, e.fabricante));
+    const esc1 = m.length === 1 ? m[0] : c.length === 1 ? c[0] : null; if (esc1) aplicarInversor(i, esc1.id);
+  });
+}
 
 // ── Cálculo do sistema ───────────────────────────────────────────────
 function calcular() {
@@ -370,6 +428,7 @@ function montarMemorial(c) {
     <p>${qtd > 1 ? `Serão utilizados ${qtd} inversores` : 'Será utilizado 1 inversor'} da marca ${esc(x.fab)}, modelo ${esc(x.mod)}, com as seguintes características:</p>
     <table><tr><th colspan="2">${esc(x.fab)} ${esc(x.mod)} — ENTRADA (CC)</th></tr>
     <tr><td>Faixa de tensão de MPPT</td><td>${esc(x.impp)} V</td></tr><tr><td>Tensão de partida</td><td>${esc(x.ipart)} V</td></tr>
+    ${x.vcc ? `<tr><td>Tensão CC máxima de entrada</td><td>${esc(x.vcc)} V</td></tr>` : ''}${x.nmppt ? `<tr><td>Número de MPPTs</td><td>${esc(x.nmppt)}</td></tr>` : ''}
     <tr><td>Corrente máxima de entrada por MPPT</td><td>${esc(x.iin)} A</td></tr>
     <tr><th colspan="2">SAÍDA (CA)</th></tr>
     <tr><td>Potência nominal</td><td>${f1(x.kw * 1000, 0)} W</td></tr><tr><td>Corrente máxima de saída</td><td>${f1(x.iOut)} A</td></tr>
@@ -504,6 +563,7 @@ async function carregarDoCrm() {
       return { fab: fabInv, mod: `${String(kwInv).replace('.', ',')} kW`, kw: kwInv, imax: '', impp: '', ipart: '', iin: '', ef: '', s1: dois ? Math.ceil(porInv / 2) : porInv, s2: dois ? Math.floor(porInv / 2) : 0, fase: 'auto' };
     });
   }
+  casarCatalogo(wp, marcaMod, kwInv, marcaInv);
   // foto do padrão
   const fp = docs.filter(x => x.tipo === 'padrao' && x.path).pop();
   if (fp) { const img = await baixarImagem(fp.path); if (img) IMG.imgpad = img; }
@@ -518,8 +578,7 @@ async function carregarDoCrm() {
   if (!IMG.imgloc) falta.push('imagem da localização (🛰 Escolher no mapa)');
   if (!fat || !cls) falta.push('tipo do padrão (confira mono/bi/tri e a tensão)');
   if (!fp) falta.push('foto do padrão');
-  if (!$('mfab').value || !INV.every(x => x.fab)) falta.push('marca/modelo do módulo e do inversor');
-  falta.push('dados elétricos do módulo e do inversor (datasheet)', 'disjuntor geral e cabo do padrão');
+  if (!$('mequip').value || !INV.every(x => x.eq)) falta.push('escolher módulo e inversor do cadastro (ou dados do datasheet)'); falta.push('disjuntor geral e cabo do padrão');
   if (salvo) { aviso(`✓ ${l.nome}: projeto salvo em ${new Date(salvo.salvo_em).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}${salvo.salvo_por ? ' por ' + salvo.salvo_por : ''} (foto do padrão vem da ficha; outras figuras anexe de novo).`); return; }
   aviso(`✓ ${l.nome} carregado${o ? ' · proposta Nº ' + String(o.id).padStart(5, '0') + ' · ' + (o.kwp || '') + ' kWp' : ''}. Confira: ${falta.join(', ')}.`);
 }
@@ -836,6 +895,7 @@ async function salvarArranjo() {
 $('data').valueAsDate = new Date();
 renderInvs();
 desenhar();
-carregarDoCrm();
+carregarCatalogo().then(carregarDoCrm);
+window.novoEquip = novoEquip; window.aplicarModulo = aplicarModulo;
 window.abrirMapa = abrirMapa; window.salvarProjeto = salvarProjeto; window.aba = aba; window.addInv = addInv; window.delInv = delInv;
 })();
