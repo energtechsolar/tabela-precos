@@ -61,6 +61,13 @@
     #memorial { background:none; padding:0; page:mem; }
     .pag { box-shadow:none; margin:0; width:210mm; height:297mm; page-break-after:always; overflow:hidden; }
     .pag .ph:not(.tem) { display:none; }
+    .pag:last-child { page-break-after:auto; }
+    /* aba Memorial: imprime o memorial e, no fim, o diagrama unifilar (A4 deitado) como anexo */
+    body.ver-mem .direita { display:flex; flex-direction:column; }
+    body.ver-mem #memorial { order:1; }
+    /* no PDF do memorial o diagrama vai numa folha em pé, girado 90° (como anexo) */
+    body.ver-mem #folha { display:block !important; order:2; break-before:page; page:mem; width:210mm; height:297mm; overflow:hidden; position:relative; }
+    body.ver-mem #folha svg { position:absolute; top:0; left:0; width:297mm; height:210mm; transform-origin:0 0; transform:translateX(210mm) rotate(90deg); }
   }
 </style>
 </head>
@@ -116,6 +123,7 @@
     <button class="btn" style="background:#166534;color:#fff" onclick="salvarProjeto()">💾 Salvar projeto no CRM</button>
     <div id="salvar-msg" style="font-size:12px;margin-top:6px"></div>
     <button class="btn" onclick="window.print()" id="btn-imp">🖨 Imprimir / salvar PDF</button>
+    <div style="font-size:11px;color:var(--muted);margin-top:4px">Na aba Memorial, o PDF sai com o memorial e o diagrama unifilar no fim (folha girada). Na aba Diagrama, sai só o diagrama.</div>
   </div>
   <div class="direita">
     <div class="abas"><button id="ab-uni" class="ativa" onclick="aba('uni')">Diagrama unifilar</button><button id="ab-mem" onclick="aba('mem')">Memorial descritivo</button></div>
