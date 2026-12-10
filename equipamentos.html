@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://cmrndntnaaooapbdmgip.supabase.co; worker-src 'self' blob:;">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Equipamentos — Energtech</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@600;700;900&display=swap" rel="stylesheet">
+<style>
+  :root { --amarelo:#FFC107; --bg:#0f0f0f; --card:#1a1a1a; --card2:#222; --borda:#2e2e2e; --texto:#e0e0e0; --muted:#8a8a8a; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--texto); font-family:'Barlow', Arial, sans-serif; }
+  .page { padding:16px; max-width:1200px; margin:0 auto; }
+  h1 { font-family:'Barlow Condensed',sans-serif; color:var(--amarelo); font-size:24px; margin:4px 0 12px; }
+  .barra { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:12px; }
+  .input { background:var(--card2); border:1px solid var(--borda); color:var(--texto); border-radius:8px; padding:8px 10px; font-size:14px; }
+  .btn { background:var(--amarelo); color:#111; border:none; border-radius:8px; padding:9px 14px; font-weight:700; cursor:pointer; font-size:14px; }
+  .btn.sec { background:var(--card2); color:var(--texto); border:1px solid var(--borda); }
+  .chip { background:var(--card2); border:1px solid var(--borda); color:var(--texto); border-radius:20px; padding:7px 12px; font-size:13px; cursor:pointer; }
+  .chip.on { border-color:var(--amarelo); color:var(--amarelo); }
+  table { width:100%; border-collapse:collapse; background:var(--card); border:1px solid var(--borda); border-radius:10px; overflow:hidden; font-size:13px; }
+  th, td { padding:8px 10px; border-bottom:1px solid var(--borda); text-align:left; vertical-align:top; }
+  th { color:var(--muted); font-weight:600; font-size:12px; text-transform:uppercase; letter-spacing:.04em; }
+  tr.inativo td { opacity:.45; }
+  .falta { color:#facc15; font-size:12px; }
+  .muted { color:var(--muted); font-size:13px; }
+  a { color:#60a5fa; }
+  .tabela-wrap { overflow-x:auto; }
+</style>
+</head>
+<body>
+<div class="header" style="display:none"><div id="header-links"></div></div>
+<div class="page">
+  <h1>🔧 Equipamentos (módulos e inversores)</h1>
+  <p class="muted">Cadastre pelo datasheet: a IA lê o PDF e preenche os dados. Esta lista é usada no Projeto GD (unifilar e memorial) e, em breve, no precificador e nos kits.</p>
+  <div class="barra">
+    <button class="chip on" id="f-modulo" onclick="filtro('modulo')">☀️ Módulos</button>
+    <button class="chip" id="f-inversor" onclick="filtro('inversor')">⚡ Inversores</button>
+    <input class="input" id="busca" placeholder="🔎 Buscar fabricante ou modelo" oninput="render()" style="flex:1;min-width:200px">
+    <label class="muted"><input type="checkbox" id="ver-inativos" onchange="carregar()"> mostrar desativados</label>
+    <button class="btn" id="btn-novo" onclick="novo()">+ Novo módulo</button>
+  </div>
+  <div class="muted" id="msg"></div>
+  <div class="tabela-wrap"><table><thead id="thead"></thead><tbody id="lista"></tbody></table></div>
+</div>
+<script src="js/comum.js?v=20261210a"></script>
+<script src="js/equip-cat.js?v=20261210a"></script>
+<script>
+let TIPO = 'modulo', LISTA = [];
+const fmtN = (x, d = 1) => x === null || x === undefined || x === '' ? '—' : (+x).toLocaleString('pt-BR', { maximumFractionDigits: d });
+const COLS = {
+  modulo: [['Potência', e => fmtN(e.dados.pmax_w, 0) + ' W'], ['Vmp / Imp', e => fmtN(e.dados.vmp_v) + ' V / ' + fmtN(e.dados.imp_a, 2) + ' A'], ['Voc / Isc', e => fmtN(e.dados.voc_v) + ' V / ' + fmtN(e.dados.isc_a, 2) + ' A'],
+    ['Medidas', e => `${fmtN(e.dados.comprimento_mm, 0)} × ${fmtN(e.dados.largura_mm, 0)} mm`], ['Coef. Voc / Isc', e => fmtN(e.dados.coef_voc, 3) + ' / ' + fmtN(e.dados.coef_isc, 3) + ' %/°C']],
+  inversor: [['Potência', e => fmtN(e.dados.potencia_ca_w / 1000, 2) + ' kW · ' + (e.dados.fases || '—')], ['CC máx. / MPPT', e => fmtN(e.dados.tensao_cc_max_v, 0) + ' V / ' + fmtN(e.dados.mppt_min_v, 0) + '–' + fmtN(e.dados.mppt_max_v, 0) + ' V'],
+    ['MPPTs · corrente', e => fmtN(e.dados.n_mppt, 0) + ' · ' + (e.dados.corrente_max_mppt_a || '—') + ' A'], ['Saída CA', e => fmtN(e.dados.corrente_ca_max_a) + ' A'], ['Eficiência', e => fmtN(e.dados.eficiencia_max_pct) + '%']],
+};
+const ESS = { modulo: ['pmax_w', 'vmp_v', 'imp_a', 'voc_v', 'isc_a', 'comprimento_mm', 'largura_mm', 'coef_voc', 'coef_isc'], inversor: ['potencia_ca_w', 'tensao_cc_max_v', 'mppt_min_v', 'mppt_max_v', 'n_mppt', 'corrente_max_mppt_a', 'corrente_ca_max_a'] };
+function filtro(t) { TIPO = t; document.getElementById('f-modulo').classList.toggle('on', t === 'modulo'); document.getElementById('f-inversor').classList.toggle('on', t === 'inversor');
+  document.getElementById('btn-novo').textContent = t === 'modulo' ? '+ Novo módulo' : '+ Novo inversor'; carregar(); }
+async function carregar() {
+  const m = document.getElementById('msg');
+  const { data: ses } = await sb.auth.getSession();
+  if (!ses || !ses.session) { m.innerHTML = 'Entre no <a href="crm.html">CRM</a> primeiro (mesmo login).'; return; }
+  try { LISTA = await Equip.listar(TIPO, document.getElementById('ver-inativos').checked); m.textContent = ''; }
+  catch (e) { m.textContent = '⚠ ' + e.message; LISTA = []; }
+  render();
+}
+function render() {
+  const b = (document.getElementById('busca').value || '').toLowerCase();
+  const l = LISTA.filter(e => !b || (e.fabricante + ' ' + e.modelo).toLowerCase().includes(b));
+  document.getElementById('thead').innerHTML = `<tr><th>Equipamento</th>${COLS[TIPO].map(c => `<th>${c[0]}</th>`).join('')}<th></th></tr>`;
+  document.getElementById('lista').innerHTML = l.length ? l.map(e => {
+    const faltam = ESS[TIPO].filter(k => e.dados[k] === null || e.dados[k] === undefined || e.dados[k] === '');
+    return `<tr class="${e.ativo ? '' : 'inativo'}"><td><b>${esc(e.fabricante)}</b><br>${esc(e.modelo)}${faltam.length ? `<div class="falta">⚠ faltam ${faltam.length} dado(s)</div>` : ''}</td>
+      ${COLS[TIPO].map(c => `<td>${c[1](e)}</td>`).join('')}
+      <td style="white-space:nowrap"><a href="#" onclick="editar(${e.id});return false">editar</a>${e.datasheet_path ? ` · <a href="#" onclick="Equip.verDatasheet('${esc(e.datasheet_path)}');return false">PDF</a>` : ''} · <a href="#" onclick="ativar(${e.id}, ${!e.ativo});return false">${e.ativo ? 'desativar' : 'reativar'}</a></td></tr>`;
+  }).join('') : `<tr><td colspan="9" class="muted">Nenhum ${TIPO === 'modulo' ? 'módulo' : 'inversor'} cadastrado ainda. Clique em "+ Novo" e envie o datasheet.</td></tr>`;
+}
+const esc = t => String(t ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+function novo() { Equip.abrirCadastro(TIPO, null, carregar); }
+function editar(id) { const e = LISTA.find(x => x.id === id); if (e) Equip.abrirCadastro(e.tipo, e, carregar); }
+async function ativar(id, on) {
+  const { error } = await sb.from('equipamentos').update({ ativo: on, atualizado_em: new Date().toISOString() }).eq('id', id);
+  if (error) { alert('Não foi possível: ' + error.message); return; }
+  carregar();
+}
+const p = new URLSearchParams(location.search).get('novo');
+if (p === 'inversor') filtro('inversor'); else carregar();
+if (p) setTimeout(novo, 600);
+</script>
+</body>
+</html>

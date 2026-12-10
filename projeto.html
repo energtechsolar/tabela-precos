@@ -44,7 +44,8 @@
   .pag th { background:#f0f0f0; }
   .pag .fig { text-align:center; font-size:9pt; margin:6px 0 4px; }
   .pag .ph { border:2px dashed #bbb; color:#888; text-align:center; padding:40px 10px; margin:6px auto 12px; width:80%; font-size:10pt; }
-  .pag .ph img, .pag img.foto { max-width:100%; max-height:120mm; display:block; margin:0 auto; }
+  .pag .ph img, .pag img.foto { max-width:100%; max-height:92mm; display:block; margin:0 auto; }
+  .pag img.foto.grande { max-height:185mm; }
   .pag .eq { text-align:center; font-family:'Times New Roman', serif; font-size:12pt; margin:6px 0; }
   .pag .rod { position:absolute; bottom:10mm; left:25mm; right:20mm; border-top:1px solid #333; text-align:center; font-size:9pt; padding-top:2px; }
   .pag .capa { text-align:center; padding-top:70mm; }
@@ -86,6 +87,9 @@
     <div class="g2"><div><label>UC</label><input id="uc" value=""></div><div><label>Concessionária</label><select id="conc"><option>Celesc</option><option value="RGE">RGE (CPFL)</option><option>Copel</option><option>Creluz</option><option value="Outra">Cooperativa / outra</option></select></div></div>
 
     <h3>Módulos</h3>
+    <label>Módulo do cadastro</label>
+    <div style="display:flex;gap:6px"><select id="mequip" onchange="aplicarModulo(this.value)" style="flex:1"><option value="">— escolher do cadastro —</option></select><button type="button" title="Cadastrar módulo pelo datasheet" onclick="novoEquip('modulo')" style="width:auto;background:var(--card2);color:var(--amarelo);border:1px solid var(--amarelo);border-radius:6px;cursor:pointer">+ Novo</button></div>
+    <div style="font-size:11px;margin:4px 0 2px"><a href="equipamentos.html" target="_blank" style="color:#60a5fa">🔧 Abrir o cadastro de equipamentos</a></div>
     <div class="g2"><div><label>Fabricante</label><input id="mfab" value="BYD"></div><div><label>Modelo</label><input id="mmod" value="BYD610"></div></div>
     <div class="g2"><div><label>Potência (Wp)</label><input id="mwp" type="number" value="610"></div><div><label>Células</label><input id="mcel" type="number" value="132"></div></div>
     <div class="g2"><div><label>Vmp (V)</label><input id="mvmp" type="number" step="0.1" value="45.2"></div><div><label>Imp (A)</label><input id="mimp" type="number" step="0.01" value="13.5"></div></div>
@@ -133,6 +137,7 @@
 </div>
 
 <script src="js/comum.js?v=20261209a"></script>
-<script src="js/projeto-gd.js?v=20261209a"></script>
+<script src="js/equip-cat.js?v=20261210a"></script>
+<script src="js/projeto-gd.js?v=20261210a"></script>
 </body>
 </html>
