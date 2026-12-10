@@ -3,7 +3,9 @@
 // Usa os dados que a tela já carregou (REC = tabela recebimentos) e o mesmo botão "✔ Recebi" da tela.
 (function () {
   if (typeof REC === 'undefined' || typeof trocarAba !== 'function' || !document.querySelector('.abas')) return;
-  const F = { mes: '', situacao: 'aberto', busca: '' };
+  const F = { mes: '', situacao: 'aberto', busca: '', tipo: '', cond: '' };
+  // condição de pagamento fechada na venda (leads.pagamento_tipo) → para filtrar boleto, parcelamento direto, financiamento…
+  const condDe = x => { const l = (typeof GANHOS !== 'undefined' ? GANHOS : []).find(g => g.id === x.lead_id); return (l && l.pagamento_tipo) || ''; };
   const MESES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
   const mesNome = ym => ym && ym !== 'sem' ? MESES[+ym.slice(5, 7) - 1] + '/' + ym.slice(0, 4) : 'Sem data';
   const chave = x => (x.vencimento || '').slice(0, 7) || 'sem';
@@ -28,7 +30,7 @@
     if (a !== 'receber') return _trocar.apply(this, arguments);
     aba = a;
     document.querySelectorAll('.aba').forEach(b => b.classList.toggle('ativa', b.dataset.aba === a));
-    ['fluxo', 'hist', 'saude', 'obras', 'fixos', 'param'].forEach(k => { const el = document.getElementById('aba-' + k); if (el) el.style.display = 'none'; });
+    ['fluxo', 'hist', 'saude', 'caixa', 'obras', 'fixos', 'param'].forEach(k => { const el = document.getElementById('aba-' + k); if (el) el.style.display = 'none'; });
     render();
   };
   const _render = render;
@@ -36,7 +38,8 @@
 
   function renderReceber() {
     const hoje = hojeISO();
-    const base = REC.filter(x => F.situacao === 'todas' ? true : F.situacao === 'recebidas' ? !!x.recebido_em : !x.recebido_em);
+    const base = REC.filter(x => (F.situacao === 'todas' ? true : F.situacao === 'recebidas' ? !!x.recebido_em : !x.recebido_em)
+      && (!F.tipo || x.tipo === F.tipo) && (!F.cond || condDe(x) === F.cond));
     // meses que existem (para o filtro), com quantidade
     const porMes = {};
     base.forEach(x => { const k = chave(x); porMes[k] = (porMes[k] || 0) + 1; });
@@ -61,13 +64,13 @@
       const atr = !x.recebido_em && x.vencimento && x.vencimento < hoje;
       const sit = x.recebido_em ? `<span class="tag ok">recebido ${dBR(x.recebido_em)}</span>` : atr ? '<span class="tag atraso">atrasado</span>' : (x.vencimento ? '' : '<span class="tag">sem data</span>');
       linhas += `<tr class="${atr ? 'atraso' : ''}"><td>${linkCli(x) || '<span class="muted">—</span>'}</td>
-        <td>${esc(TIPOS_REC[x.tipo] || x.tipo || '')}${x.descricao ? '<br><span class="muted">' + esc(x.descricao) + '</span>' : ''}</td>
+        <td>${esc(TIPOS_REC[x.tipo] || x.tipo || '')}${x.descricao ? '<br><span class="muted">' + esc(x.descricao) + '</span>' : ''}${condDe(x) && typeof PAG_TIPOS !== 'undefined' ? '<br><span class="tag">' + esc(PAG_TIPOS[condDe(x)] || condDe(x)) + '</span>' : ''}</td>
         <td style="white-space:nowrap">${dBR(x.vencimento)}</td><td>${sit}</td>
         <td class="num">${fmtR(x.recebido_em ? (x.valor_recebido ?? x.valor) : x.valor)}</td>
         <td class="num">${x.recebido_em ? '' : `<button class="btn btn-verde btn-p" onclick="receber(${x.id})">✔ Recebi</button>`}</td></tr>`;
     });
     const opt = (v, t) => `<option value="${esc(v)}"${F.mes === v ? ' selected' : ''}>${esc(t)}</option>`;
-    area.innerHTML = `
+    area.innerHTML = (typeof avisosReceber === 'function' ? avisosReceber() : '') + `
       <style>#aba-receber tr.grp td { background:#151515; color:var(--amarelo); font-weight:700; font-size:12px; text-transform:uppercase; letter-spacing:.05em; }
         #aba-receber .filtros { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:12px; }
         #aba-receber .filtros .input { width:auto; }</style>
@@ -82,6 +85,12 @@
           <select class="input" onchange="rcbFiltro('mes', this.value)">
             ${opt('', 'Todos os meses')}${F.situacao !== 'recebidas' && nAtras ? opt('atrasadas', '⚠ Só atrasadas (' + nAtras + ')') : ''}
             ${meses.map(k => opt(k, mesNome(k) + ' (' + porMes[k] + ')')).join('')}
+          </select>
+          <select class="input" onchange="rcbFiltro('tipo', this.value)" title="Tipo da parcela">
+            <option value="">Todos os tipos</option>${Object.entries(TIPOS_REC).map(([k, t]) => `<option value="${k}"${F.tipo === k ? ' selected' : ''}>${esc(t)}</option>`).join('')}
+          </select>
+          <select class="input" onchange="rcbFiltro('cond', this.value)" title="Condição de pagamento fechada na venda">
+            <option value="">Todas as condições</option>${Object.entries(typeof PAG_TIPOS !== 'undefined' ? PAG_TIPOS : {}).map(([k, t]) => `<option value="${k}"${F.cond === k ? ' selected' : ''}>${esc(t)}</option>`).join('')}
           </select>
           <select class="input" onchange="rcbFiltro('situacao', this.value)">
             <option value="aberto"${F.situacao === 'aberto' ? ' selected' : ''}>Em aberto</option>
