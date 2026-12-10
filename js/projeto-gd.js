@@ -410,17 +410,18 @@ async function baixarImagem(path) {
     return await new Promise(ok => { const r = new FileReader(); r.onload = () => ok(r.result); r.readAsDataURL(data); });
   } catch (e) { return null; }
 }
-let LEAD_ID = null, PROJ_ID = null, sujo = false;
+let LEAD_ID = null, PROJ_ID = null, sujo = false, LOC_IMG = null;
 const CAMPOS = () => [...document.querySelectorAll('#form input[id], #form select[id], #form textarea[id]')].filter(el => el.type !== 'file');
 function estadoAtual() {
   const f = {}; CAMPOS().forEach(el => f[el.id] = el.type === 'checkbox' ? el.checked : el.value);
-  return { versao: 1, campos: f, inversores: INV, norma_manual: normaManual };
+  return { versao: 1, campos: f, inversores: INV, norma_manual: normaManual, loc_img: LOC_IMG };
 }
 function aplicarEstado(st) {
   if (!st || !st.campos) return;
   Object.entries(st.campos).forEach(([id, val]) => { const el = $(id); if (!el || el.type === 'file') return; if (el.type === 'checkbox') el.checked = !!val; else el.value = val; });
   if (Array.isArray(st.inversores) && st.inversores.length) INV = st.inversores;
   normaManual = !!st.norma_manual;
+  if (st.loc_img) LOC_IMG = st.loc_img;
 }
 async function salvarProjeto() {
   const msg = $('salvar-msg');
@@ -501,9 +502,11 @@ async function carregarDoCrm() {
   normaManual = false;
   const salvo = pj && pj.projeto_gd;
   if (salvo) aplicarEstado(salvo);
+  if (LOC_IMG) { const im = await baixarImagem(LOC_IMG); if (im) IMG.imgloc = im; }
   renderInvs(); desenhar(); sujo = false;
   const falta = [];
   if (!loc) falta.push('localização');
+  if (!IMG.imgloc) falta.push('imagem da localização (🛰 Escolher no mapa)');
   if (!fat || !cls) falta.push('tipo do padrão (confira mono/bi/tri e a tensão)');
   if (!fp) falta.push('foto do padrão');
   if (!$('mfab').value || !INV.every(x => x.fab)) falta.push('marca/modelo do módulo e do inversor');
@@ -512,9 +515,122 @@ async function carregarDoCrm() {
   aviso(`✓ ${l.nome} carregado${o ? ' · proposta Nº ' + String(o.id).padStart(5, '0') + ' · ' + (o.kwp || '') + ' kWp' : ''}. Confira: ${falta.join(', ')}.`);
 }
 
+// ══ Mapa de satélite (Esri World Imagery pela função mapa-tile): escolher o ponto e salvar a imagem da localização ══
+const MAPA = { lat: -26.7262, lon: -52.7205, z: 18, cache: new Map(), token: '' };
+const TS = 256;
+const lonX = (lon, z) => (lon + 180) / 360 * TS * 2 ** z;
+const latY = (lat, z) => { const s = Math.sin(lat * Math.PI / 180); return (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * TS * 2 ** z; };
+const xLon = (x, z) => x / (TS * 2 ** z) * 360 - 180;
+const yLat = (y, z) => { const n = Math.PI - 2 * Math.PI * y / (TS * 2 ** z); return 180 / Math.PI * Math.atan(0.5 * (Math.exp(n) - Math.exp(-n))); };
+function tileImg(z, x, y) {
+  const k = z + '/' + x + '/' + y;
+  if (MAPA.cache.has(k)) return MAPA.cache.get(k);
+  const im = new Image(); im.crossOrigin = 'anonymous';
+  im.onload = () => desenharMapa(); im.onerror = () => { im.falhou = true; desenharMapa(); };
+  im.src = `${SUPABASE_URL}/functions/v1/mapa-tile?z=${z}&x=${x}&y=${y}&t=${encodeURIComponent(MAPA.token)}`;
+  MAPA.cache.set(k, im); return im;
+}
+function desenharMapa(final) {
+  const cv = $('mapa-cv'); if (!cv) return { faltam: 0, falhas: 0 };
+  const g = cv.getContext('2d'), W = cv.width, H = cv.height, z = MAPA.z;
+  const cx = lonX(MAPA.lon, z), cy = latY(MAPA.lat, z), x0 = cx - W / 2, y0 = cy - H / 2, n = 2 ** z;
+  g.fillStyle = '#222'; g.fillRect(0, 0, W, H);
+  let faltam = 0, falhas = 0;
+  for (let tx = Math.floor(x0 / TS); tx <= Math.floor((x0 + W) / TS); tx++)
+    for (let ty = Math.floor(y0 / TS); ty <= Math.floor((y0 + H) / TS); ty++) {
+      if (ty < 0 || ty >= n) continue;
+      const im = tileImg(z, ((tx % n) + n) % n, ty);
+      if (im.complete && im.naturalWidth) g.drawImage(im, Math.round(tx * TS - x0), Math.round(ty * TS - y0));
+      else if (im.falhou) falhas++; else faltam++;
+    }
+  // alfinete no centro
+  const px = W / 2, py = H / 2;
+  g.fillStyle = '#dc2626'; g.strokeStyle = '#fff'; g.lineWidth = 2;
+  g.beginPath(); g.moveTo(px, py); g.bezierCurveTo(px - 14, py - 18, px - 12, py - 34, px, py - 34); g.bezierCurveTo(px + 12, py - 34, px + 14, py - 18, px, py); g.fill(); g.stroke();
+  g.fillStyle = '#fff'; g.beginPath(); g.arc(px, py - 24, 4.5, 0, 7); g.fill();
+  // norte
+  g.fillStyle = 'rgba(255,255,255,.9)'; g.fillRect(W - 46, 10, 36, 46); g.fillStyle = '#111';
+  g.beginPath(); g.moveTo(W - 28, 16); g.lineTo(W - 36, 38); g.lineTo(W - 28, 33); g.lineTo(W - 20, 38); g.closePath(); g.fill();
+  g.font = 'bold 12px Arial'; g.textAlign = 'center'; g.fillText('N', W - 28, 52);
+  // escala
+  const mpp = 156543.03392 * Math.cos(MAPA.lat * Math.PI / 180) / 2 ** z;
+  const alvo = [5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000, 5000].find(m => m / mpp >= 80) || 5000, bw = alvo / mpp;
+  g.fillStyle = 'rgba(255,255,255,.9)'; g.fillRect(W - bw - 30, H - 34, bw + 20, 24);
+  g.fillStyle = '#111'; g.fillRect(W - bw - 20, H - 18, bw, 4); g.font = '11px Arial'; g.textAlign = 'center';
+  g.fillText(alvo >= 1000 ? alvo / 1000 + ' km' : alvo + ' m', W - bw / 2 - 20, H - 22);
+  // legenda (cliente, UC e coordenadas)
+  const leg = [v('cli') || 'Local da instalação', (v('uc') ? 'UC ' + v('uc') + ' · ' : '') + `Lat ${MAPA.lat.toFixed(6)} · Lon ${MAPA.lon.toFixed(6)}`];
+  g.font = 'bold 12px Arial'; const lw = Math.max(...leg.map(t => g.measureText(t).width)) + 20;
+  g.fillStyle = 'rgba(255,255,255,.92)'; g.fillRect(10, 10, lw, 42); g.fillStyle = '#111'; g.textAlign = 'left';
+  g.fillText(leg[0], 20, 27); g.font = '11px Arial'; g.fillText(leg[1], 20, 44);
+  if (final) { g.font = '9px Arial'; g.fillStyle = 'rgba(255,255,255,.85)'; g.textAlign = 'left'; g.fillText('Imagem: Esri, Maxar, Earthstar Geographics', 10, H - 8); }
+  const st = $('mapa-st'); if (st) st.textContent = falhas ? '⚠ Algumas imagens não carregaram' + (falhas && !faltam ? ' (confira a chave ARCGIS_API_KEY nos Secrets do Supabase ou diminua o zoom)' : '') : faltam ? '⏳ Carregando imagem…' : `Zoom ${z} · arraste o mapa até o alfinete ficar sobre o local da instalação`;
+  return { faltam, falhas };
+}
+async function abrirMapa() {
+  const { data } = await sb.auth.getSession();
+  if (!data || !data.session) { alert('Entre no CRM primeiro.'); return; }
+  MAPA.token = data.session.access_token;
+  const la = num(v('lat')), lo = num(v('lon'));
+  if (la && lo) { MAPA.lat = la; MAPA.lon = lo; }
+  let ov = $('mapa-ov');
+  if (!ov) {
+    ov = document.createElement('div'); ov.id = 'mapa-ov';
+    ov.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.8);z-index:100;display:flex;align-items:center;justify-content:center;padding:10px';
+    ov.innerHTML = `<div style="background:#1a1a1a;border:1px solid #2e2e2e;border-radius:12px;padding:12px;width:min(960px,100%)">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap">
+        <b style="color:#FFC107">🛰 Localização da instalação</b><span id="mapa-st" style="font-size:12px;color:#8a8a8a;flex:1"></span>
+        <button type="button" id="mapa-menos" style="width:36px">−</button><button type="button" id="mapa-mais" style="width:36px">+</button>
+      </div>
+      <canvas id="mapa-cv" width="900" height="520" style="width:100%;height:auto;border-radius:8px;cursor:grab;touch-action:none;background:#222"></canvas>
+      <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">
+        <button type="button" class="btn" id="mapa-ok" style="width:auto;margin:0">📸 Usar esta posição e salvar a imagem</button>
+        <button type="button" class="btn" id="mapa-x" style="width:auto;margin:0;background:#222;color:#e0e0e0;border:1px solid #2e2e2e">Cancelar</button>
+      </div></div>`;
+    document.body.appendChild(ov);
+    ov.querySelectorAll('button:not(.btn)').forEach(b => b.style.cssText += ';height:32px;background:#222;color:#e0e0e0;border:1px solid #2e2e2e;border-radius:6px;cursor:pointer;font-size:18px');
+    const cv = $('mapa-cv');
+    const zoom = (dz, ex, ey) => {
+      const nz = Math.min(19, Math.max(3, MAPA.z + dz)); if (nz === MAPA.z) return;
+      const W = cv.width, H = cv.height; ex = ex ?? W / 2; ey = ey ?? H / 2;
+      const ax = lonX(MAPA.lon, MAPA.z) - W / 2 + ex, ay = latY(MAPA.lat, MAPA.z) - H / 2 + ey;   // ponto sob o cursor fica parado
+      const alon = xLon(ax, MAPA.z), alat = yLat(ay, MAPA.z);
+      MAPA.z = nz; MAPA.lon = xLon(lonX(alon, nz) - ex + W / 2, nz); MAPA.lat = yLat(latY(alat, nz) - ey + H / 2, nz); desenharMapa();
+    };
+    $('mapa-mais').onclick = () => zoom(1); $('mapa-menos').onclick = () => zoom(-1);
+    let arr = null;
+    const esc2 = () => cv.width / cv.getBoundingClientRect().width;
+    cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); arr = { x: e.clientX, y: e.clientY }; cv.style.cursor = 'grabbing'; });
+    cv.addEventListener('pointermove', e => {
+      if (!arr) return; const k = esc2(), dx = (e.clientX - arr.x) * k, dy = (e.clientY - arr.y) * k; arr = { x: e.clientX, y: e.clientY };
+      MAPA.lon = xLon(lonX(MAPA.lon, MAPA.z) - dx, MAPA.z); MAPA.lat = yLat(latY(MAPA.lat, MAPA.z) - dy, MAPA.z); desenharMapa();
+    });
+    cv.addEventListener('pointerup', () => { arr = null; cv.style.cursor = 'grab'; });
+    cv.addEventListener('wheel', e => { e.preventDefault(); const r = cv.getBoundingClientRect(), k = esc2(); zoom(e.deltaY < 0 ? 1 : -1, (e.clientX - r.left) * k, (e.clientY - r.top) * k); }, { passive: false });
+    $('mapa-x').onclick = () => ov.style.display = 'none';
+    $('mapa-ok').onclick = usarMapa;
+  }
+  ov.style.display = 'flex'; desenharMapa();
+}
+async function usarMapa() {
+  const r = desenharMapa(true);
+  if (r.faltam || r.falhas) { if (!confirm('Parte da imagem ainda não carregou. Salvar assim mesmo?')) { desenharMapa(); return; } }
+  let url;
+  try { url = $('mapa-cv').toDataURL('image/jpeg', 0.9); } catch (e) { alert('Não foi possível gerar a imagem do mapa.'); return; }
+  $('lat').value = MAPA.lat.toFixed(6); $('lon').value = MAPA.lon.toFixed(6);
+  IMG.imgloc = url; sujo = true; $('mapa-ov').style.display = 'none'; desenhar();
+  if (!LEAD_ID) return;
+  const blob = await (await fetch(url)).blob();
+  const path = `lead-${LEAD_ID}/mapa-${Date.now()}.jpg`;
+  const up = await sb.storage.from('documentos').upload(path, blob, { contentType: 'image/jpeg' });
+  if (up.error) { aviso('⚠ A imagem ficou no projeto, mas não foi guardada no CRM: ' + up.error.message, true); return; }
+  LOC_IMG = path;
+  await salvarProjeto();
+}
+
 $('data').valueAsDate = new Date();
 renderInvs();
 desenhar();
 carregarDoCrm();
-window.salvarProjeto = salvarProjeto; window.aba = aba; window.addInv = addInv; window.delInv = delInv;
+window.abrirMapa = abrirMapa; window.salvarProjeto = salvarProjeto; window.aba = aba; window.addInv = addInv; window.delInv = delInv;
 })();
