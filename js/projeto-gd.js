@@ -358,7 +358,13 @@ function montarMemorial(c) {
     <tr><td>Voc máx. (${Tmin} °C)</td>${arr.map(a => `<td>${f1(a.vocMax)} V</td>`).join('')}</tr>
     <tr><td>Vmp mín. (${Tmax} °C)</td>${arr.map(a => `<td>${f1(a.vmpMin)} V</td>`).join('')}</tr>
     <tr><td>Isc máx. (${Tmax} °C)</td>${arr.map(a => `<td>${f1(a.iscMax, 2)} A</td>`).join('')}</tr></table>
-    ${IMG.imgarr ? fig('imgarr', 'Figura 3.1 – Disposição dos módulos') : ''}`));
+`));
+  if (IMG.imgarr) {
+    const grs = (ARR.grupos || []).filter(g => g.mods.length), nD = grs.reduce((a, g) => a + g.mods.length, 0);
+    H.push(pag(Pg(), `<h2>3.1.1 Disposição dos módulos</h2>
+    <p>Os ${nD || c.nMod} módulos serão instalados ${grs.length > 1 ? 'em ' + grs.length + ' arranjos ' : ''}sobre a cobertura, ${grs.length === 1 ? 'em ' + (grs[0].orient === 'paisagem' ? 'paisagem' : 'retrato') + ', ' : grs.length > 1 ? '(' + grs.map(g => g.mods.length + ' em ' + (g.orient === 'paisagem' ? 'paisagem' : 'retrato')).join(' e ') + '), ' : ''}com inclinação de aproximadamente ${ARR.tilt}°, conforme a Figura 3.1 (imagem de satélite com os módulos em escala).</p>
+    <div class="ph tem" style="border:none;padding:0"><img class="foto grande" src="${IMG.imgarr}"></div><div class="fig">Figura 3.1 – Disposição dos módulos</div>`));
+  }
   H.push(pag(Pg(), `<h2>3.2 ${invs.length > 1 ? 'Inversores' : 'Inversor'}</h2>
     ${modelos.map(x => { const qtd = invs.filter(y => y.fab === x.fab && y.mod === x.mod).length; return `
     <p>${qtd > 1 ? `Serão utilizados ${qtd} inversores` : 'Será utilizado 1 inversor'} da marca ${esc(x.fab)}, modelo ${esc(x.mod)}, com as seguintes características:</p>
@@ -523,7 +529,7 @@ async function carregarDoCrm() {
 // Modo "☀️ Módulos": desenha os módulos em escala real sobre o telhado e salva a figura da disposição (Figura 3.1).
 const MAPA = { lat: -26.7262, lon: -52.7205, z: 18, cache: new Map(), token: '', modo: 'loc', arrasto: 'placa', sel: null };
 let ARR = { tilt: 10, gap: 2, grupos: [] };   // grupos: { id, lat, lon, rot, orient, mods: [{ x, y }] } — x, y em metros (sistema do grupo, y para baixo)
-const TS = 256, ZMAX_NATIVO = 19, ZMAX = 21;
+const TS = 256, ZMAX_NATIVO = 19, ZMAX = 22;
 const lonX = (lon, z) => (lon + 180) / 360 * TS * 2 ** z;
 const latY = (lat, z) => { const s = Math.sin(lat * Math.PI / 180); return (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * TS * 2 ** z; };
 const xLon = (x, z) => x / (TS * 2 ** z) * 360 - 180;
@@ -596,24 +602,33 @@ function desenharMapa(final) {
     g.beginPath(); g.moveTo(px, py); g.bezierCurveTo(px - 14, py - 18, px - 12, py - 34, px, py - 34); g.bezierCurveTo(px + 12, py - 34, px + 14, py - 18, px, py); g.fill(); g.stroke();
     g.fillStyle = '#fff'; g.beginPath(); g.arc(px, py - 24, 4.5, 0, 7); g.fill();
   }
+  // área da figura (o que vai para o memorial): fora dela fica escurecido
+  const F = quadroFig(W, H);
+  if (!final) {
+    g.fillStyle = 'rgba(0,0,0,.5)';
+    g.fillRect(0, 0, W, F.y); g.fillRect(0, F.y + F.h, W, H - F.y - F.h); g.fillRect(0, F.y, F.x, F.h); g.fillRect(F.x + F.w, F.y, W - F.x - F.w, F.h);
+    g.strokeStyle = '#FFC107'; g.lineWidth = 2; g.setLineDash([8, 5]); g.strokeRect(F.x, F.y, F.w, F.h); g.setLineDash([]);
+    g.font = 'bold 11px Arial'; g.fillStyle = '#FFC107'; g.textAlign = 'left'; g.fillText('ÁREA DA FIGURA', F.x, F.y - 6);
+  }
   // norte
-  g.fillStyle = 'rgba(255,255,255,.9)'; g.fillRect(W - 46, 10, 36, 46); g.fillStyle = '#111';
-  g.beginPath(); g.moveTo(W - 28, 16); g.lineTo(W - 36, 38); g.lineTo(W - 28, 33); g.lineTo(W - 20, 38); g.closePath(); g.fill();
-  g.font = 'bold 12px Arial'; g.textAlign = 'center'; g.fillText('N', W - 28, 52);
+  const R = F.x + F.w, B = F.y + F.h;
+  g.fillStyle = 'rgba(255,255,255,.9)'; g.fillRect(R - 46, F.y + 10, 36, 46); g.fillStyle = '#111';
+  g.beginPath(); g.moveTo(R - 28, F.y + 16); g.lineTo(R - 36, F.y + 38); g.lineTo(R - 28, F.y + 33); g.lineTo(R - 20, F.y + 38); g.closePath(); g.fill();
+  g.font = 'bold 12px Arial'; g.textAlign = 'center'; g.fillText('N', R - 28, F.y + 52);
   // escala
   const alvo = [1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000, 5000].find(x => x / m >= 80) || 5000, bw = alvo / m;
-  g.fillStyle = 'rgba(255,255,255,.9)'; g.fillRect(W - bw - 30, H - 34, bw + 20, 24);
-  g.fillStyle = '#111'; g.fillRect(W - bw - 20, H - 18, bw, 4); g.font = '11px Arial'; g.textAlign = 'center';
-  g.fillText(alvo >= 1000 ? alvo / 1000 + ' km' : alvo + ' m', W - bw / 2 - 20, H - 22);
+  g.fillStyle = 'rgba(255,255,255,.9)'; g.fillRect(R - bw - 30, B - 34, bw + 20, 24);
+  g.fillStyle = '#111'; g.fillRect(R - bw - 20, B - 18, bw, 4); g.font = '11px Arial'; g.textAlign = 'center';
+  g.fillText(alvo >= 1000 ? alvo / 1000 + ' km' : alvo + ' m', R - bw / 2 - 20, B - 22);
   // legenda
   const nD = totalDesenho(), wp = n_('mwp');
   const leg = MAPA.modo === 'mod'
     ? [`${v('cli') || 'Disposição dos módulos'} — ${nD} módulos · ${fmt(nD * wp / 1000)} kWp`, `${v('mfab')} ${wp} Wp · ${(v('mdim') || '').replace(/\s+/g, ' ')} · inclinação ${ARR.tilt}°`]
     : [v('cli') || 'Local da instalação', (v('uc') ? 'UC ' + v('uc') + ' · ' : '') + `Lat ${MAPA.lat.toFixed(6)} · Lon ${MAPA.lon.toFixed(6)}`];
-  g.font = 'bold 12px Arial'; const lw = Math.max(...leg.map(t => g.measureText(t).width)) + 20;
-  g.fillStyle = 'rgba(255,255,255,.92)'; g.fillRect(10, 10, lw, 42); g.fillStyle = '#111'; g.textAlign = 'left';
-  g.fillText(leg[0], 20, 27); g.font = '11px Arial'; g.fillText(leg[1], 20, 44);
-  if (final) { g.font = '9px Arial'; g.fillStyle = 'rgba(255,255,255,.85)'; g.textAlign = 'left'; g.fillText('Imagem: Esri, Maxar, Earthstar Geographics', 10, H - 8); }
+  g.font = 'bold 12px Arial'; const lw = Math.min(F.w - 70, Math.max(...leg.map(t => g.measureText(t).width)) + 20);
+  g.fillStyle = 'rgba(255,255,255,.92)'; g.fillRect(F.x + 10, F.y + 10, lw, 42); g.fillStyle = '#111'; g.textAlign = 'left';
+  g.fillText(leg[0], F.x + 20, F.y + 27, lw - 20); g.font = '11px Arial'; g.fillText(leg[1], F.x + 20, F.y + 44, lw - 20);
+  g.font = '9px Arial'; g.fillStyle = 'rgba(255,255,255,.85)'; g.textAlign = 'left'; g.fillText('Imagem: Esri, Maxar, Earthstar Geographics', F.x + 8, B - 8);
   // situação
   const st = $('mapa-st');
   if (st) {
@@ -628,6 +643,7 @@ function desenharMapa(final) {
   return { faltam, falhas };
 }
 const n_ = id => num($(id).value);
+function quadroFig(W, H) { const w = Math.round(W * 0.74), h = Math.round(w * 0.6); return { x: Math.round((W - w) / 2), y: Math.round((H - h) / 2), w, h }; }
 
 // ponto da tela (px do canvas) → módulo atingido
 function acharModulo(px, py) {
@@ -688,9 +704,10 @@ async function abrirMapa(modo) {
         <span><label>Inclinação</label> <input id="arr-tilt" type="number" min="0" max="60" value="10" style="${ip}"><label>°</label></span>
         <span><label>Espaço</label> <input id="arr-gap" type="number" min="0" max="50" value="2" style="${ip}"><label>cm</label></span>
         <span><label>Arrastar:</label> <button type="button" id="arr-dr-placa" style="${bt}">placa</button><button type="button" id="arr-dr-arr" style="${bt}">arranjo</button></span>
+        <button type="button" id="arr-enq" style="${bt}" title="Centraliza e aproxima até os módulos encherem a área da figura">🎯 Enquadrar</button>
         <button type="button" id="arr-del" style="${bt};color:#f87171;border-color:#7f1d1d">Excluir arranjo</button>
         <span id="arr-cont" style="color:#e0e0e0"></span>
-        <span style="color:#8a8a8a;width:100%">Clique numa placa para selecionar o arranjo · arraste fora das placas para mover o mapa · <b>duplo clique</b> remove a placa · <b>Shift + clique</b> no vazio adiciona uma placa ao arranjo selecionado.</span>
+        <span style="color:#8a8a8a;width:100%">O que está dentro do retângulo amarelo é a figura que vai para o memorial · clique numa placa para selecionar o arranjo · arraste fora das placas para mover o mapa · <b>duplo clique</b> remove a placa · <b>Shift + clique</b> no vazio adiciona uma placa ao arranjo selecionado.</span>
       </div>
       <canvas id="mapa-cv" width="960" height="560" style="width:100%;height:auto;border-radius:8px;cursor:grab;touch-action:none;background:#222"></canvas>
       <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">
@@ -708,7 +725,7 @@ async function abrirMapa(modo) {
     };
     $('mapa-mais').onclick = () => zoom(1); $('mapa-menos').onclick = () => zoom(-1);
     $('mapa-tab-loc').onclick = () => modoMapa('loc'); $('mapa-tab-mod').onclick = () => modoMapa('mod');
-    $('arr-add').onclick = novoArranjo; $('arr-del').onclick = excluirArranjo;
+    $('arr-add').onclick = novoArranjo; $('arr-enq').onclick = () => { enquadrarArranjo(); desenharMapa(); }; $('arr-del').onclick = excluirArranjo;
     const arrasto = q => { MAPA.arrasto = q; $('arr-dr-placa').classList.toggle('on', q === 'placa'); $('arr-dr-arr').classList.toggle('on', q === 'arranjo'); };
     $('arr-dr-placa').onclick = () => arrasto('placa'); $('arr-dr-arr').onclick = () => arrasto('arranjo'); arrasto('placa');
     $('arr-rot').oninput = e => { $('arr-rot-v').textContent = e.target.value + '°'; const gs = ARR.grupos.find(x => x.id === MAPA.sel); if (gs) { gs.rot = +e.target.value; sujo = true; } desenharMapa(); };
@@ -772,7 +789,11 @@ async function guardarImagem(url, nome) {
 function gerarImagem() {
   const r = desenharMapa(true);
   if ((r.faltam || r.falhas) && !confirm('Parte da imagem ainda não carregou. Salvar assim mesmo?')) { desenharMapa(); return null; }
-  try { const u = $('mapa-cv').toDataURL('image/jpeg', 0.9); desenharMapa(); return u; } catch (e) { alert('Não foi possível gerar a imagem do mapa.'); return null; }
+  try {
+    const cv = $('mapa-cv'), F = quadroFig(cv.width, cv.height), out = document.createElement('canvas');
+    out.width = F.w; out.height = F.h; out.getContext('2d').drawImage(cv, F.x, F.y, F.w, F.h, 0, 0, F.w, F.h);
+    const u = out.toDataURL('image/jpeg', 0.92); desenharMapa(); return u;
+  } catch (e) { alert('Não foi possível gerar a imagem do mapa.'); return null; }
 }
 async function usarMapa() {
   const url = gerarImagem(); if (!url) return;
@@ -780,11 +801,33 @@ async function usarMapa() {
   IMG.imgloc = url; sujo = true; $('mapa-ov').style.display = 'none'; desenhar();
   const p = await guardarImagem(url, 'mapa'); if (p) { LOC_IMG = p; await salvarProjeto(); }
 }
+function enquadrarArranjo() {   // centraliza e escolhe o maior zoom em que todos os módulos cabem na figura
+  const Z = 22, m21 = 156543.03392 * Math.cos(MAPA.lat * Math.PI / 180) / 2 ** Z;
+  let x1 = Infinity, y1 = Infinity, x2 = -Infinity, y2 = -Infinity;
+  ARR.grupos.forEach(gr => {
+    const ax = lonX(gr.lon, Z), ay = latY(gr.lat, Z), r = gr.rot * Math.PI / 180, t = tamGrupo(gr), meia = Math.hypot(t.w, t.h) / 2 / m21;
+    gr.mods.forEach(md => {
+      const px = ax + (md.x * Math.cos(r) - md.y * Math.sin(r)) / m21, py = ay + (md.x * Math.sin(r) + md.y * Math.cos(r)) / m21;
+      x1 = Math.min(x1, px - meia); x2 = Math.max(x2, px + meia); y1 = Math.min(y1, py - meia); y2 = Math.max(y2, py + meia);
+    });
+  });
+  if (!isFinite(x1)) return;
+  const cv = $('mapa-cv'), F = quadroFig(cv.width, cv.height), lw = F.w * 0.7, lh = F.h * 0.6;
+  let z = ZMAX; while (z > 17 && ((x2 - x1) / 2 ** (Z - z) > lw || (y2 - y1) / 2 ** (Z - z) > lh)) z--;
+  MAPA.z = z;
+  MAPA.lon = xLon((x1 + x2) / 2, Z); MAPA.lat = yLat((y1 + y2) / 2, Z);
+}
+async function esperarImagens(ms = 6000) {
+  const fim = Date.now() + ms;
+  while (Date.now() < fim) { const r = desenharMapa(); if (!r.faltam) return; await new Promise(ok => setTimeout(ok, 250)); }
+}
 async function salvarArranjo() {
   if (!ARR.grupos.length) { alert('Adicione pelo menos um arranjo de módulos.'); return; }
   const nD = totalDesenho(), k = totalKit();
   if (k && nD !== k && !confirm(`O desenho tem ${nD} módulos e o kit tem ${k}. Salvar assim mesmo?`)) return;
   MAPA.sel = null;
+  const st = $('mapa-st'); if (st) st.textContent = '⏳ Carregando a imagem…';
+  await esperarImagens();
   const url = gerarImagem(); if (!url) return;
   IMG.imgarr = url; sujo = true; $('mapa-ov').style.display = 'none'; desenhar();
   const p = await guardarImagem(url, 'arranjo'); if (p) { ARR_IMG = p; await salvarProjeto(); }
