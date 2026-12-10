@@ -104,6 +104,21 @@ async function paraJpeg(f) {
 // barra de menu do topo, igual em todas as telas (js/menu-topo.js)
 (function () { const s = document.createElement('script'); s.src = 'js/menu-topo.js?v=20261128a'; s.async = false; document.body.appendChild(s); })();
 
+// menu do topo: link "Equipamentos" logo depois de "Estoque" (aparece para quem vê o Estoque: admin, interno e engenharia)
+(function () {
+  const por = () => {
+    const nav = document.getElementById('topo'); if (!nav) return;
+    const est = nav.querySelector('.topo-links a[href="estoque.html"]');
+    if (!est || nav.querySelector('.topo-links a[href="equipamentos.html"]')) return;
+    const a = document.createElement('a'); a.href = 'equipamentos.html'; a.textContent = '🔧 Equipamentos';
+    if ((location.pathname.split('/').pop() || '') === 'equipamentos.html') a.className = 'atual';
+    est.after(a);
+  };
+  document.addEventListener('DOMContentLoaded', () => {
+    por(); new MutationObserver(por).observe(document.body, { childList: true, subtree: true });
+  });
+})();
+
 // complementos de algumas telas: carregados depois do script da própria tela (assim a tela grande não precisa mudar)
 (function () {
   const EXTRAS = {
@@ -111,6 +126,7 @@ async function paraJpeg(f) {
     'equipe.html': ['js/equipe-dias.js?v=20261125d', 'js/equipe-areceber-dias.js?v=20261201a'],
     'financeiro.html': ['js/obra-resumo.js?v=20261118a', 'js/financeiro-receber.js?v=20261130a', 'js/financeiro-simples.js?v=20261203a'],
     'conversas.html': ['js/leo-conversas.js?v=20261118a', 'js/conversas-ux.js?v=20261125b', 'js/whatsapp-bsuid.js?v=20261204a'],
+    'equipamentos.html': [],
     'crm.html': ['js/contrato-v2.js?v=20261207a', 'js/parcelas.js?v=20261125q', 'js/ganho-pagamento.js?v=20261125q', 'js/kanban-rolagem.js?v=20261207a', 'js/projeto-botao.js?v=20261209a'],
     'index.html': ['js/weg-kit.js?v=20261126b', 'js/weg-admin.js?v=20261126b', 'js/weg-proposta.js?v=20261126d', 'js/pagamento.js?v=20261125m', 'js/hibridos.js?v=20261126a', 'js/kit-amarrado.js?v=20261202a'],
   };
