@@ -156,6 +156,7 @@ function calcular() {
 
 // ── Desenho do unifilar ──────────────────────────────────────────────
 function desenhar() {
+  atualizarFigs();
   const c = calcular(), { P, invs, wp } = c;
   // avisos
   const av = [];
@@ -343,10 +344,32 @@ const NORMAS = {
 let normaManual = false;
 $('norma').addEventListener('input', () => normaManual = true);
 $('conc').addEventListener('change', () => { normaManual = false; if (v('conc') === 'Creluz') $('dpsn').checked = true; desenhar(); });
-const IMG = {};
+const IMG = {}, ORIG = {};   // ORIG: de onde veio cada figura (mapa, desenho, ficha, anexada)
+const FIGS = {
+  imgloc: { tit: 'Figura 2.1 · Localização', vazio: 'Use o mapa ou anexe um print', mapa: ['🛰 Do mapa', "abrirMapa('loc')"] },
+  imgpad: { tit: 'Figura 2.2 · Padrão de entrada', vazio: 'Sem foto do padrão na ficha do cliente: anexe aqui ou envie pela ficha' },
+  imgarr: { tit: 'Figura 3.1 · Disposição dos módulos', vazio: 'Desenhe os módulos no mapa ou anexe uma imagem', mapa: ['☀️ Desenhar no telhado', "abrirMapa('mod')"] },
+};
+const NOME_ORIG = { mapa: '🛰 do mapa', desenho: '☀️ desenho no mapa', ficha: '📁 da ficha do cliente', anexada: '📎 anexada', salva: '💾 salva no projeto' };
+function atualizarFigs() {
+  Object.entries(FIGS).forEach(([id, f]) => {
+    const el = $('fc-' + id); if (!el) return;
+    const tem = !!IMG[id];
+    el.innerHTML = `<div class="mini" style="${tem ? `background-image:url('${IMG[id]}')` : ''}">${tem ? '' : '🖼'}</div>
+      <div class="inf"><b>${f.tit}</b><span class="org">${tem ? NOME_ORIG[ORIG[id]] || '✓ imagem pronta' : f.vazio}</span>
+      <div class="bts">${f.mapa ? `<button type="button" onclick="${f.mapa[1]}">${f.mapa[0]}</button>` : ''}<button type="button" onclick="document.getElementById('${id}').click()">📎 ${tem ? 'Trocar' : 'Anexar'} imagem</button>${tem ? `<button type="button" onclick="tirarFig('${id}')">✕ Remover</button>` : ''}</div></div>`;
+  });
+}
+window.tirarFig = id => { delete IMG[id]; delete ORIG[id]; if (id === 'imgloc') LOC_IMG = null; if (id === 'imgarr') ARR_IMG = null; if (id === 'imgpad') PAD_IMG = null; sujo = true; desenhar(); };
 ['imgloc', 'imgpad', 'imgarr'].forEach(id => $(id).addEventListener('change', ev => {
   const f = ev.target.files[0]; if (!f) return;
-  const r = new FileReader(); r.onload = () => { IMG[id] = r.result; desenhar(); }; r.readAsDataURL(f);
+  const r = new FileReader();
+  r.onload = async () => {
+    IMG[id] = r.result; ORIG[id] = 'anexada'; sujo = true; desenhar(); ev.target.value = '';
+    const p = await guardarImagem(r.result, { imgloc: 'local-anexo', imgpad: 'padrao-anexo', imgarr: 'arranjo-anexo' }[id]);   // fica guardada no projeto
+    if (p) { if (id === 'imgloc') LOC_IMG = p; else if (id === 'imgarr') ARR_IMG = p; else PAD_IMG = p; await salvarProjeto(); }
+  };
+  r.readAsDataURL(f);
 }));
 const ESTR = {
   fibro: 'Para a fixação dos módulos sobre o telhado de fibrocimento será utilizada estrutura com perfis de alumínio e ganchos/parafusos de fixação em aço inox, com vedação, conforme orientação do fabricante.',
@@ -475,11 +498,11 @@ async function baixarImagem(path) {
     return await new Promise(ok => { const r = new FileReader(); r.onload = () => ok(r.result); r.readAsDataURL(data); });
   } catch (e) { return null; }
 }
-let LEAD_ID = null, PROJ_ID = null, sujo = false, LOC_IMG = null, ARR_IMG = null;
+let LEAD_ID = null, PROJ_ID = null, sujo = false, LOC_IMG = null, ARR_IMG = null, PAD_IMG = null;
 const CAMPOS = () => [...document.querySelectorAll('#form input[id], #form select[id], #form textarea[id]')].filter(el => el.type !== 'file');
 function estadoAtual() {
   const f = {}; CAMPOS().forEach(el => f[el.id] = el.type === 'checkbox' ? el.checked : el.value);
-  return { versao: 1, campos: f, inversores: INV, norma_manual: normaManual, loc_img: LOC_IMG, arranjo: ARR, arr_img: ARR_IMG };
+  return { versao: 1, campos: f, inversores: INV, norma_manual: normaManual, loc_img: LOC_IMG, arranjo: ARR, arr_img: ARR_IMG, pad_img: PAD_IMG };
 }
 function aplicarEstado(st) {
   if (!st || !st.campos) return;
@@ -488,6 +511,7 @@ function aplicarEstado(st) {
   normaManual = !!st.norma_manual;
   if (st.loc_img) LOC_IMG = st.loc_img;
   if (st.arr_img) ARR_IMG = st.arr_img;
+  if (st.pad_img) PAD_IMG = st.pad_img;
   if (st.arranjo && Array.isArray(st.arranjo.grupos)) ARR = st.arranjo;
 }
 async function salvarProjeto() {
@@ -566,12 +590,13 @@ async function carregarDoCrm() {
   casarCatalogo(wp, marcaMod, kwInv, marcaInv);
   // foto do padrão
   const fp = docs.filter(x => x.tipo === 'padrao' && x.path).pop();
-  if (fp) { const img = await baixarImagem(fp.path); if (img) IMG.imgpad = img; }
+  if (fp) { const img = await baixarImagem(fp.path); if (img) { IMG.imgpad = img; ORIG.imgpad = 'ficha'; } }
   normaManual = false;
   const salvo = pj && pj.projeto_gd;
   if (salvo) aplicarEstado(salvo);
-  if (LOC_IMG) { const im = await baixarImagem(LOC_IMG); if (im) IMG.imgloc = im; }
-  if (ARR_IMG) { const im = await baixarImagem(ARR_IMG); if (im) IMG.imgarr = im; }
+  if (LOC_IMG) { const im = await baixarImagem(LOC_IMG); if (im) { IMG.imgloc = im; ORIG.imgloc = /anexo/.test(LOC_IMG) ? 'anexada' : 'mapa'; } }
+  if (ARR_IMG) { const im = await baixarImagem(ARR_IMG); if (im) { IMG.imgarr = im; ORIG.imgarr = /anexo/.test(ARR_IMG) ? 'anexada' : 'desenho'; } }
+  if (PAD_IMG) { const im = await baixarImagem(PAD_IMG); if (im) { IMG.imgpad = im; ORIG.imgpad = 'anexada'; } }
   renderInvs(); desenhar(); sujo = false;
   const falta = [];
   if (!loc) falta.push('localização');
@@ -579,7 +604,7 @@ async function carregarDoCrm() {
   if (!fat || !cls) falta.push('tipo do padrão (confira mono/bi/tri e a tensão)');
   if (!fp) falta.push('foto do padrão');
   if (!$('mequip').value || !INV.every(x => x.eq)) falta.push('escolher módulo e inversor do cadastro (ou dados do datasheet)'); falta.push('disjuntor geral e cabo do padrão');
-  if (salvo) { aviso(`✓ ${l.nome}: projeto salvo em ${new Date(salvo.salvo_em).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}${salvo.salvo_por ? ' por ' + salvo.salvo_por : ''} (foto do padrão vem da ficha; outras figuras anexe de novo).`); return; }
+  if (salvo) { aviso(`✓ ${l.nome}: projeto salvo em ${new Date(salvo.salvo_em).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}${salvo.salvo_por ? ' por ' + salvo.salvo_por : ''} — figuras: ${['imgloc', 'imgpad', 'imgarr'].filter(k => IMG[k]).length} de 3 prontas.`); return; }
   aviso(`✓ ${l.nome} carregado${o ? ' · proposta Nº ' + String(o.id).padStart(5, '0') + ' · ' + (o.kwp || '') + ' kWp' : ''}. Confira: ${falta.join(', ')}.`);
 }
 
@@ -588,7 +613,7 @@ async function carregarDoCrm() {
 // Modo "☀️ Módulos": desenha os módulos em escala real sobre o telhado e salva a figura da disposição (Figura 3.1).
 const MAPA = { lat: -26.7262, lon: -52.7205, z: 18, cache: new Map(), token: '', modo: 'loc', arrasto: 'placa', sel: null };
 let ARR = { tilt: 10, gap: 2, grupos: [] };   // grupos: { id, lat, lon, rot, orient, mods: [{ x, y }] } — x, y em metros (sistema do grupo, y para baixo)
-const TS = 256, ZMAX_NATIVO = 19, ZMAX = 22;
+const TS = 256, ZMAX_NATIVO = 20, ZMAX = 22;
 const lonX = (lon, z) => (lon + 180) / 360 * TS * 2 ** z;
 const latY = (lat, z) => { const s = Math.sin(lat * Math.PI / 180); return (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * TS * 2 ** z; };
 const xLon = (x, z) => x / (TS * 2 ** z) * 360 - 180;
@@ -607,7 +632,7 @@ function tileImg(z, x, y) {
   const k = z + '/' + x + '/' + y;
   if (MAPA.cache.has(k)) return MAPA.cache.get(k);
   const im = new Image(); im.crossOrigin = 'anonymous';
-  im.onload = () => desenharMapa(); im.onerror = () => { im.falhou = true; desenharMapa(); };
+  im.onload = () => { im.vazio = semDados(im); desenharMapa(); }; im.onerror = () => { im.falhou = true; desenharMapa(); };
   im.src = `${SUPABASE_URL}/functions/v1/mapa-tile?z=${z}&x=${x}&y=${y}&t=${encodeURIComponent(MAPA.token)}`;
   MAPA.cache.set(k, im); return im;
 }
@@ -615,19 +640,39 @@ const ancoraPx = (gr, x0, y0) => [lonX(gr.lon, MAPA.z) - x0, latY(gr.lat, MAPA.z
 function totalKit() { return INV.reduce((a, x) => a + num(x.s1) + num(x.s2), 0); }
 function totalDesenho() { return ARR.grupos.reduce((a, g) => a + g.mods.length, 0); }
 
+function semDados(im) {   // tile cinza liso com "Map data not yet available"
+  try {
+    const c = document.createElement('canvas'); c.width = c.height = 32; const g = c.getContext('2d');
+    g.drawImage(im, 0, 0, 32, 32); const d = g.getImageData(0, 0, 32, 32).data;
+    let n = 0, s = 0, s2 = 0, cinza = 0;
+    for (let i = 0; i < d.length; i += 4) {
+      const r = d[i], gg = d[i + 1], b = d[i + 2]; if (r > 232 && gg > 232 && b > 232) continue;   // letras brancas
+      n++; s += r; s2 += r * r; if (Math.abs(r - gg) < 5 && Math.abs(gg - b) < 5) cinza++;
+    }
+    if (n < 600) return false;
+    const m = s / n, dp = Math.sqrt(Math.max(0, s2 / n - m * m));
+    return cinza / n > 0.97 && dp < 4 && m > 185 && m < 225;
+  } catch (e) { return false; }
+}
 function desenharMapa(final) {
   const cv = $('mapa-cv'); if (!cv) return { faltam: 0, falhas: 0 };
   const g = cv.getContext('2d'), W = cv.width, H = cv.height, z = MAPA.z;
   const zt = Math.min(z, ZMAX_NATIVO), esc = 2 ** (z - zt), T = TS * esc, n = 2 ** zt;
   const cx = lonX(MAPA.lon, z), cy = latY(MAPA.lat, z), x0 = cx - W / 2, y0 = cy - H / 2;
   g.fillStyle = '#222'; g.fillRect(0, 0, W, H); g.imageSmoothingEnabled = true;
-  let faltam = 0, falhas = 0;
+  let faltam = 0, falhas = 0, ampl = 0;
   for (let tx = Math.floor(x0 / T); tx <= Math.floor((x0 + W) / T); tx++)
     for (let ty = Math.floor(y0 / T); ty <= Math.floor((y0 + H) / T); ty++) {
       if (ty < 0 || ty >= n) continue;
-      const im = tileImg(zt, ((tx % n) + n) % n, ty);
-      if (im.complete && im.naturalWidth) g.drawImage(im, Math.round(tx * T - x0), Math.round(ty * T - y0), Math.ceil(T), Math.ceil(T));
-      else if (im.falhou) falhas++; else faltam++;
+      // onde a Esri não tem imagem nesse zoom ("Map data not yet available"), usa o nível anterior ampliado
+      const xx = ((tx % n) + n) % n;
+      let im = tileImg(zt, xx, ty), d = 0;
+      while (im.vazio && d < 5 && zt - d > 3) { d++; im = tileImg(zt - d, xx >> d, ty >> d); }
+      if (d) ampl = Math.max(ampl, d);
+      if (im.complete && im.naturalWidth && !im.vazio) {
+        const s = TS / 2 ** d;
+        g.drawImage(im, (xx % 2 ** d) * s, (ty % 2 ** d) * s, s, s, Math.round(tx * T - x0), Math.round(ty * T - y0), Math.ceil(T), Math.ceil(T));
+      } else if (im.falhou) falhas++; else if (!im.vazio) faltam++;
     }
   const m = mpp();
   // módulos
@@ -693,7 +738,7 @@ function desenharMapa(final) {
   if (st) {
     if (falhas) st.textContent = '⚠ Algumas imagens não carregaram (diminua o zoom ou confira a chave ARCGIS_API_KEY)';
     else if (faltam) st.textContent = '⏳ Carregando imagem…';
-    else st.textContent = MAPA.modo === 'loc' ? `Zoom ${z} · arraste o mapa até o alfinete ficar sobre o local` : `Zoom ${z}${z > ZMAX_NATIVO ? ' (ampliado)' : ''}`;
+    else st.textContent = (MAPA.modo === 'loc' ? `Zoom ${z} · arraste o mapa até o alfinete ficar sobre o local` : `Zoom ${z}`) + (z > ZMAX_NATIVO || ampl ? ` · imagem ampliada (a Esri tem foto até o zoom ${Math.min(z, ZMAX_NATIVO) - ampl} aqui)` : '');
   }
   const ct = $('arr-cont');
   if (ct) { const k = totalKit(); ct.innerHTML = `<b style="color:${nD === k ? '#4ade80' : '#facc15'}">${nD} de ${k} módulos</b> · ${fmt(nD * wp / 1000)} kWp${nD !== k ? ' — o desenho não bate com o kit' : ''}`; }
@@ -857,7 +902,7 @@ function gerarImagem() {
 async function usarMapa() {
   const url = gerarImagem(); if (!url) return;
   $('lat').value = MAPA.lat.toFixed(6); $('lon').value = MAPA.lon.toFixed(6);
-  IMG.imgloc = url; sujo = true; $('mapa-ov').style.display = 'none'; desenhar();
+  IMG.imgloc = url; ORIG.imgloc = 'mapa'; sujo = true; $('mapa-ov').style.display = 'none'; desenhar();
   const p = await guardarImagem(url, 'mapa'); if (p) { LOC_IMG = p; await salvarProjeto(); }
 }
 function enquadrarArranjo() {   // centraliza e escolhe o maior zoom em que todos os módulos cabem na figura
@@ -881,14 +926,14 @@ async function esperarImagens(ms = 6000) {
   while (Date.now() < fim) { const r = desenharMapa(); if (!r.faltam) return; await new Promise(ok => setTimeout(ok, 250)); }
 }
 async function salvarArranjo() {
-  if (!ARR.grupos.length) { alert('Adicione pelo menos um arranjo de módulos.'); return; }
+  if (!ARR.grupos.length && !confirm('Nenhum módulo desenhado. Salvar só a imagem ampliada do telhado como Figura 3.1?')) return;
   const nD = totalDesenho(), k = totalKit();
   if (k && nD !== k && !confirm(`O desenho tem ${nD} módulos e o kit tem ${k}. Salvar assim mesmo?`)) return;
   MAPA.sel = null;
   const st = $('mapa-st'); if (st) st.textContent = '⏳ Carregando a imagem…';
   await esperarImagens();
   const url = gerarImagem(); if (!url) return;
-  IMG.imgarr = url; sujo = true; $('mapa-ov').style.display = 'none'; desenhar();
+  IMG.imgarr = url; ORIG.imgarr = 'desenho'; sujo = true; $('mapa-ov').style.display = 'none'; desenhar();
   const p = await guardarImagem(url, 'arranjo'); if (p) { ARR_IMG = p; await salvarProjeto(); }
 }
 
