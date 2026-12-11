@@ -2,7 +2,7 @@
 <html lang="pt-BR">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://cmrndntnaaooapbdmgip.supabase.co; media-src 'self' blob: https://cmrndntnaaooapbdmgip.supabase.co; connect-src 'self' https://cmrndntnaaooapbdmgip.supabase.co wss://cmrndntnaaooapbdmgip.supabase.co; frame-src https://cmrndntnaaooapbdmgip.supabase.co blob:;">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://cmrndntnaaooapbdmgip.supabase.co; media-src 'self' blob: https://cmrndntnaaooapbdmgip.supabase.co; connect-src 'self' https://cmrndntnaaooapbdmgip.supabase.co wss://cmrndntnaaooapbdmgip.supabase.co; frame-src 'self' https://cmrndntnaaooapbdmgip.supabase.co blob:;">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Conversas — WhatsApp</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -505,11 +505,36 @@ function htmlDocs() {
     + PROPS_LEAD.map(p => `<div class="rapida" onclick="enviarPropostaSalva(${p.id})"><span style="min-width:0;flex:1"><b>📄 Proposta Nº ${String(p.id).padStart(5, '0')}</b><div class="muted">${esc(p.sistema || '')}${+p.kwp ? ' · ' + String(p.kwp).replace('.', ',') + ' kWp' : ''} · R$ ${(+p.valor_final || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })} · ${new Date(p.criado_em).toLocaleDateString('pt-BR')}</div></span><span class="muted">gerar e enviar ›</span></div>`).join('');
 }
 // a proposta é gerada no precificador (mesmo PDF de sempre) e enviada direto nesta conversa
+function toastProp(txt, erro) {   // aviso flutuante (gerar e enviar proposta)
+  let el = document.getElementById('toast-prop');
+  if (!el) { el = document.createElement('div'); el.id = 'toast-prop'; el.style.cssText = 'position:fixed;left:50%;bottom:90px;transform:translateX(-50%);z-index:200;padding:10px 16px;border-radius:10px;font-size:14px;max-width:92vw;box-shadow:0 6px 20px rgba(0,0,0,.4)'; document.body.appendChild(el); }
+  el.textContent = txt; el.style.background = erro ? '#3a1414' : '#10261a'; el.style.color = erro ? '#fca5a5' : '#86efac'; el.style.border = '1px solid ' + (erro ? '#7f1d1d' : '#166534'); el.style.display = '';
+  clearTimeout(el._t); if (!/^⏳/.test(txt)) el._t = setTimeout(() => { el.style.display = 'none'; }, 8000);
+}
 function enviarPropostaSalva(id) {
   const c = CONVS.find(x => x.id === aberta); if (!c) return;
-  if (!confirm('Gerar o PDF da proposta Nº ' + String(id).padStart(5, '0') + ' e enviar nesta conversa?\n\nAbre o precificador numa aba nova; quando aparecer "enviada", pode fechar a aba.')) return;
+  const num = String(id).padStart(5, '0');
+  if (!confirm('Gerar o PDF da proposta Nº ' + num + ' e enviar nesta conversa?')) return;
   painelDocs = false; renderChat(false);
-  window.open('index.html?pdf=' + id + '&wa=' + c.id, '_blank');
+  // gera o PDF no precificador escondido dentro desta tela: você continua na conversa
+  const ant = document.getElementById('gera-prop'); if (ant) ant.remove();
+  const fr = document.createElement('iframe');
+  fr.id = 'gera-prop'; fr.src = 'index.html?pdf=' + id + '&wa=' + c.id + '&embutido=1';
+  fr.style.cssText = 'position:fixed;left:-3000px;top:0;width:1280px;height:900px;border:0;visibility:hidden';
+  document.body.appendChild(fr);
+  toastProp('⏳ Gerando a proposta Nº ' + num + ' e enviando nesta conversa…');
+  const fim = (txt, erro) => { clearTimeout(t); window.removeEventListener('message', ouvir); setTimeout(() => fr.remove(), 1500); toastProp(txt, erro); };
+  const ouvir = ev => {
+    if (ev.origin !== location.origin || !ev.data || ev.data.tipo !== 'proposta-wa') return;
+    if (ev.data.ok) fim('✅ Proposta Nº ' + num + ' enviada (PDF + resumo).');
+    else fim('⚠ A proposta Nº ' + num + ' não foi enviada: ' + (ev.data.erro || 'erro') + '. Tente de novo.', true);
+  };
+  window.addEventListener('message', ouvir);
+  const t = setTimeout(() => {   // demorou demais: abre do jeito antigo, numa aba nova
+    window.removeEventListener('message', ouvir); fr.remove();
+    toastProp('⚠ Demorou para gerar aqui. Abrindo o precificador numa aba nova…', true);
+    window.open('index.html?pdf=' + id + '&wa=' + c.id, '_blank');
+  }, 90000);
 }
 function escolherDocFicha(i) {
   const d = (DOCS_LEAD || [])[i]; if (!d) return;
