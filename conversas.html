@@ -60,6 +60,18 @@
   .bolha.saida { align-self:flex-end; background:#14532d; border-top-right-radius:2px; }
   .bolha .rodape { font-size:10px; color:#a3a3a3; text-align:right; margin-top:2px; }
   .bolha .autor { font-size:10px; color:var(--amarelo); margin-bottom:2px; }
+  .citacao { background:rgba(0,0,0,.25); border-left:3px solid var(--amarelo); border-radius:6px; padding:4px 8px; margin:0 0 4px; font-size:12px; color:#cfcfcf; cursor:pointer; white-space:normal; }
+  .citacao b { display:block; font-size:11px; color:var(--amarelo); }
+  .resp-chip { display:flex; gap:8px; align-items:center; padding:6px 12px; background:#151515; border-top:1px solid var(--borda); }
+  .acoes-msg { position:absolute; top:-14px; right:6px; display:none; gap:2px; background:#262626; border:1px solid #3a3a3a; border-radius:14px; padding:1px 4px; z-index:2; }
+  .bolha.entrada .acoes-msg { right:auto; left:6px; }
+  .bolha:hover .acoes-msg, .bolha:focus-within .acoes-msg { display:flex; }
+  .acoes-msg button { background:none; border:0; cursor:pointer; font-size:14px; padding:2px 4px; color:#e5e5e5; }
+  .selo-reac { position:absolute; bottom:-10px; right:8px; background:#262626; border:1px solid #3a3a3a; border-radius:10px; padding:0 5px; font-size:12px; }
+  .bolha.entrada .selo-reac { right:auto; left:8px; }
+  .bolha:has(.selo-reac) { margin-bottom:10px; }
+  .bolha.pisca { outline:2px solid var(--amarelo); }
+  @media (hover:none) { .acoes-msg { display:flex; position:static; background:none; border:0; justify-content:flex-end; padding:0; margin-bottom:2px; } }
   .bolha img { max-width:260px; max-height:260px; border-radius:6px; display:block; cursor:pointer; }
   .bolha audio { width:240px; }
   .ok-lida { color:#38bdf8; } .falhou { color:var(--vermelho); }
@@ -129,7 +141,8 @@
       <div class="lista-topo">
         <input class="input" id="busca" placeholder="🔎 Buscar nome ou telefone" oninput="renderLista()">
         <select class="select" id="f-canal" onchange="renderLista()"></select>
-        <a href="#" id="bt-arq" class="muted" style="font-size:12px;display:block;margin:2px 2px 0" onclick="verArquivadas=!verArquivadas;renderLista();return false"></a>
+        <div style="display:flex;justify-content:space-between;gap:8px;margin:2px 2px 0;font-size:12px"><label class="muted" style="display:flex;gap:4px;align-items:center;cursor:pointer"><input type="checkbox" id="f-naolidas" onchange="renderLista()"> Só não lidas</label>
+        <a href="#" id="bt-arq" class="muted" onclick="verArquivadas=!verArquivadas;renderLista();return false"></a></div>
       </div>
       <div class="conversas" id="conversas"></div>
     </div>
@@ -215,8 +228,9 @@ const nomeConv = c => (c.leads && c.leads.nome) || c.nome_contato || telBonito(c
 function renderLista() {
   const q = $('busca').value.trim().toLowerCase(), qd = q.replace(/\D/g, ''), canal = +$('f-canal').value || 0;
   const nArq = CONVS.filter(c => c.arquivada_em).length, bt = $('bt-arq');
-  if (bt) { bt.textContent = verArquivadas ? '← Voltar para as conversas' : (nArq ? `🗄 Arquivadas (${nArq})` : ''); bt.style.display = verArquivadas || nArq ? 'block' : 'none'; }
-  const lista = CONVS.filter(c => (!canal || c.canal_id === canal) && (verArquivadas ? !!c.arquivada_em : !c.arquivada_em) &&
+  if (bt) { bt.textContent = verArquivadas ? '← Voltar para as conversas' : (nArq ? `🗄 Arquivadas (${nArq})` : ''); bt.style.display = verArquivadas || nArq ? '' : 'none'; }
+  const soNaoLidas = $('f-naolidas') && $('f-naolidas').checked;
+  const lista = CONVS.filter(c => (!canal || c.canal_id === canal) && (!soNaoLidas || c.nao_lidas > 0) && (verArquivadas ? !!c.arquivada_em : !c.arquivada_em) &&
     (!q || nomeConv(c).toLowerCase().includes(q) || (qd.length >= 3 && c.telefone.includes(qd))));
   $('conversas').innerHTML = lista.length ? lista.map(c => `<div class="conv ${aberta === c.id ? 'ativa' : ''}" onclick="abrir(${c.id})">
       <div class="avatar">${esc(nomeConv(c).trim().charAt(0).toUpperCase() || '?')}</div>
@@ -247,11 +261,11 @@ async function excluirConv() {
 }
 
 async function abrir(id) {
-  if (aberta !== id) { painelLigar = false; painelRapidas = false; painelDocs = false; DOCS_LEAD = null; painelAgendar = false; reagendando = null; AGENDADAS = []; tirarAnexo(true); }
+  if (aberta !== id) { respondendo = null; painelLigar = false; painelRapidas = false; painelDocs = false; DOCS_LEAD = null; painelAgendar = false; reagendando = null; AGENDADAS = []; tirarAnexo(true); }
   aberta = id; $('app').classList.add('aberta');
   const c = CONVS.find(x => x.id === id); if (!c) return;
   history.replaceState(null, '', '?conversa=' + id);
-  const { data, error } = await sb.from('whatsapp_mensagens').select('id, direcao, tipo, texto, midia_path, midia_mime, status, erro, autor, criado_em').eq('conversa_id', id).order('criado_em').limit(1000);
+  const { data, error } = await sb.from('whatsapp_mensagens').select('id, direcao, tipo, texto, midia_path, midia_mime, status, erro, autor, criado_em, id_externo, contexto:bruto->context, reacao:bruto->reaction').eq('conversa_id', id).order('criado_em').limit(1000);
   if (error) { $('chat').innerHTML = `<div class="vazio">⚠ ${esc(error.message)}</div>`; return; }
   MSGS = data || [];
   await carregarAgendadas(id);
@@ -282,12 +296,21 @@ function corpo(m) {
 function renderChat(rolar) {
   const c = CONVS.find(x => x.id === aberta); if (!c) return;
   const canal = CANAIS.find(x => x.id === c.canal_id) || {};
-  let dia = '', bolhas = '';
-  MSGS.forEach(m => {
-    const d = diaBR(m.criado_em); if (d !== dia) { dia = d; bolhas += `<div class="dia">${d}</div>`; }
-    bolhas += `<div class="bolha ${m.direcao}">${m.direcao === 'saida' && m.autor ? `<div class="autor">${esc(m.autor === 'leo' ? '🤖 Léo' : m.autor.split('@')[0])}</div>` : ''}${corpo(m)}<div class="rodape">${hora(m.criado_em)}${tique(m)}</div></div>`;
-  });
   const podeLivre = janelaAberta(c);
+  let dia = '', bolhas = '';
+  // reações: viram um selo na mensagem reagida (a última de cada lado vale; emoji vazio = tirou)
+  const REAC = {}, porWid = {};
+  MSGS.forEach(m => { if (m.id_externo) porWid[m.id_externo] = m; });
+  MSGS.forEach(m => { const r = m.reacao; if (r && r.message_id) { REAC[r.message_id] = REAC[r.message_id] || {}; REAC[r.message_id][m.direcao] = r.emoji || ''; } });
+  MSGS.forEach(m => {
+    if (m.reacao && m.reacao.message_id && porWid[m.reacao.message_id]) return;   // a reação aparece no selo da mensagem
+    const d = diaBR(m.criado_em); if (d !== dia) { dia = d; bolhas += `<div class="dia">${d}</div>`; }
+    const cit = m.contexto && m.contexto.id ? porWid[m.contexto.id] : null;
+    const citHtml = cit ? `<div class="citacao" onclick="irPara(${cit.id})"><b>${cit.direcao === 'entrada' ? esc(nomeConv(c)) : 'Você'}</b>${esc(previaMsg(cit))}</div>` : '';
+    const rc = m.id_externo && REAC[m.id_externo] ? Object.values(REAC[m.id_externo]).filter(Boolean).join(' ') : '';
+    const acoes = /^tmp/.test(String(m.id)) ? '' : `<div class="acoes-msg">${m.id_externo && podeLivre ? `<button title="Responder citando esta mensagem" onclick="responderMsg(${m.id})">↩</button><button title="Reagir com 👍" onclick="reagirMsg(${m.id},'👍')">👍</button><button title="Reagir com ❤️" onclick="reagirMsg(${m.id},'❤️')">❤️</button>` : ''}${m.texto ? `<button title="Copiar o texto" onclick="copiarMsg(${m.id})">📋</button>` : ''}</div>`;
+    bolhas += `<div class="bolha ${m.direcao}" id="msg-${m.id}">${acoes}${m.direcao === 'saida' && m.autor ? `<div class="autor">${esc(m.autor === 'leo' ? '🤖 Léo' : m.autor.split('@')[0])}</div>` : ''}${citHtml}${corpo(m)}<div class="rodape">${hora(m.criado_em)}${tique(m)}</div>${rc ? `<span class="selo-reac">${rc}</span>` : ''}</div>`;
+  });
   const caixa = $('msgs'), noFim = caixa ? caixa.scrollHeight - caixa.scrollTop - caixa.clientHeight < 80 : true;
   const rascunho = $('texto') ? $('texto').value : '';
   $('chat').innerHTML = `
@@ -297,6 +320,7 @@ function renderChat(rolar) {
       <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
         ${c.lead_id ? `<a class="btn btn-sec btn-p" href="crm.html?lead=${c.lead_id}">🗂 Ficha do lead</a><button class="btn btn-sec btn-p" title="Desligar desta conversa (o lead não é apagado)" onclick="desligarLead()">✕</button>`
           : `<button class="btn btn-sec btn-p" onclick="abrirLigar()">🔗 Ligar a um lead</button><button class="btn btn-p" onclick="criarLead()">➕ Criar lead</button>`}
+        <button class="btn btn-sec btn-p" title="Marcar como não lida e voltar para a lista" onclick="naoLida()">● Não lida</button>
         ${c.arquivada_em ? `<button class="btn btn-sec btn-p" title="Volta para a lista de conversas" onclick="arquivarConv(false)">↩ Desarquivar</button>`
           : `<button class="btn btn-sec btn-p" title="Tira da lista; volta sozinha se o cliente mandar mensagem" onclick="arquivarConv(true)">🗄 Arquivar</button>`}
         ${perfil && perfil.admin ? `<button class="btn btn-sec btn-p" title="Excluir de vez (só administrador)" style="color:#f87171" onclick="excluirConv()">🗑</button>` : ''}
@@ -310,6 +334,7 @@ function renderChat(rolar) {
     ${podeLivre && painelRapidas ? `<div class="rapidas" id="rapidas">${htmlRapidas()}</div>` : ''}
     ${podeLivre && painelDocs ? `<div class="rapidas" id="docs-lead">${htmlDocs()}</div>` : ''}
     ${podeLivre && anexo ? `<div class="anexo-chip">${anexo.previa ? `<img src="${anexo.previa}" alt="">` : '<span style="font-size:22px">📄</span>'}<span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"><b>${esc(anexo.nome)}</b> <span class="muted">${anexo.arquivo ? tamTxt(anexo.arquivo.size) : 'da ficha do lead'}${anexo.aviso ? ' · ' + esc(anexo.aviso) : ''}</span><br><span class="muted">O texto abaixo vai como legenda (opcional).</span></span><button class="btn btn-sec btn-p" onclick="tirarAnexo()">✕</button></div>` : ''}
+    ${podeLivre && respondendo ? `<div class="resp-chip"><div class="citacao" style="flex:1;margin:0"><b>Respondendo ${respondendo.direcao === 'entrada' ? esc(nomeConv(c)) : 'a você'}</b>${esc(previaMsg(respondendo))}</div><button class="btn btn-sec btn-p" onclick="respondendo=null;renderChat(false)">✕</button></div>` : ''}
     <div class="envio">
       <label class="btn-ico" title="Anexar foto, PDF, documento, vídeo ou áudio" style="${podeLivre ? '' : 'opacity:.4;pointer-events:none'}">📎<input type="file" id="arq" style="display:none" onchange="escolherAnexo(this)"></label>
       ${c.lead_id ? `<button class="btn-ico" title="Documentos da ficha do lead (CNH, fatura, fotos...)" onclick="alternarDocs()" ${podeLivre ? '' : 'disabled'}>📂</button>` : ''}
@@ -335,18 +360,47 @@ async function carregarMidias() {
 }
 function fechar() { aberta = null; $('app').classList.remove('aberta'); history.replaceState(null, '', location.pathname); renderLista(); }
 
+// ── responder citando, reagir, copiar ──
+var respondendo = null;
+const previaMsg = m => { const t = String(m.texto || ICONE[m.tipo] || '').replace(/\s+/g, ' '); return t.length > 90 ? t.slice(0, 90) + '…' : t; };
+function responderMsg(id) { respondendo = MSGS.find(x => x.id === id) || null; renderChat(false); if ($('texto')) $('texto').focus(); }
+function irPara(id) { const el = $('msg-' + id); if (!el) return; el.scrollIntoView({ block: 'center', behavior: 'smooth' }); el.classList.add('pisca'); setTimeout(() => el.classList.remove('pisca'), 1200); }
+function copiarMsg(id) { const m = MSGS.find(x => x.id === id); if (!m || !m.texto) return; navigator.clipboard.writeText(String(m.texto).replace(/^🎤 /, '')).then(() => toastProp('📋 Texto copiado.')).catch(() => alert('Não foi possível copiar.')); }
+async function reagirMsg(id, emoji) {
+  const c = CONVS.find(x => x.id === aberta), alvo = MSGS.find(x => x.id === id); if (!c || !alvo) return;
+  // clicar de novo no mesmo emoji tira a reação
+  const minha = MSGS.filter(x => x.direcao === 'saida' && x.reacao && x.reacao.message_id === alvo.id_externo).pop();
+  const novo = minha && minha.reacao.emoji === emoji ? '' : emoji;
+  const { data, error } = await sb.functions.invoke('whatsapp-enviar', { body: { conversa_id: c.id, reagir: { mensagem_id: id, emoji: novo } } });
+  let erro = null;
+  if (error) { let r = null; try { r = error.context && typeof error.context.json === 'function' ? await error.context.json() : null; } catch (_) {} erro = (r && r.erro) || error.message; }
+  else if (!data || !data.ok) erro = (data && data.erro) || 'falha';
+  if (erro) { alert('⚠ Reação não enviada: ' + erro); return; }
+  if (data.mensagem && !MSGS.some(x => x.id === data.mensagem.id)) MSGS.push(data.mensagem);
+  renderChat(false);
+}
+// conversa: marcar como não lida (volta o contador na lista)
+async function naoLida() {
+  const c = CONVS.find(x => x.id === aberta); if (!c) return;
+  const { error } = await sb.from('whatsapp_conversas').update({ nao_lidas: Math.max(1, c.nao_lidas || 0) }).eq('id', c.id);
+  if (error) { alert('⚠ ' + error.message); return; }
+  c.nao_lidas = Math.max(1, c.nao_lidas || 0); fechar();
+}
+
 async function enviar() {
   const c = CONVS.find(x => x.id === aberta), campo = $('texto'), btn = $('btn-enviar');
   if (!c || !campo) return;
   const texto = campo.value.trim(), arq = anexo; if (!texto && !arq) return;
+  const resp0 = respondendo; respondendo = null;
   if (texto.length > 4096) { alert('Mensagem muito longa (máximo 4.096 caracteres).'); return; }
   btn.disabled = true; campo.disabled = true;
   // mostra na hora (fica "🕓" até a função confirmar)
-  const temp = { id: 'tmp' + Date.now(), direcao: 'saida', tipo: arq ? 'documento' : 'texto', texto: arq ? '⏳ enviando ' + arq.nome + (texto ? ' — ' + texto : '') : texto, status: 'pendente', autor: perfil.email, criado_em: new Date().toISOString() };
+  const temp = { contexto: resp0 && resp0.id_externo ? { id: resp0.id_externo } : null, id: 'tmp' + Date.now(), direcao: 'saida', tipo: arq ? 'documento' : 'texto', texto: arq ? '⏳ enviando ' + arq.nome + (texto ? ' — ' + texto : '') : texto, status: 'pendente', autor: perfil.email, criado_em: new Date().toISOString() };
   MSGS.push(temp); campo.value = ''; anexo = null; painelRapidas = false; painelDocs = false; renderChat(true);
   let resp = null, erro = null;
   try {
     const corpo = { conversa_id: c.id, texto };
+    if (resp0) corpo.responder_a = resp0.id;
     if (arq && arq.doc_path) corpo.doc_path = arq.doc_path;   // documento da ficha: o servidor confere e copia
     else if (arq) {   // sobe o arquivo na pasta privada da conversa; o servidor manda ao WhatsApp por um link temporário
       const caminho = `${c.empresa_id}/${c.id}/env-${Date.now()}-${arq.nome.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^\w.-]+/g, '_').slice(-80)}`;
@@ -701,7 +755,8 @@ function ouvir() {
   if (canalRT || !sb.channel) return;
   canalRT = sb.channel('wa-conversas')
     .on('postgres_changes', { event: '*', schema: 'public', table: 'whatsapp_mensagens' }, p => {
-      const m = p.new || {};
+      const m = { ...(p.new || {}) };
+      if (m.bruto) { m.contexto = m.contexto || m.bruto.context || null; m.reacao = m.reacao || m.bruto.reaction || null; delete m.bruto; }
       if (m.conversa_id === aberta) {
         const j = MSGS.findIndex(x => x.id === m.id);
         if (j >= 0) MSGS[j] = { ...MSGS[j], ...m };
