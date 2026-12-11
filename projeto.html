@@ -113,10 +113,15 @@
     <select id="estr"><option value="fibro">Telhado de fibrocimento</option><option value="metal">Telhado metálico (trapezoidal)</option><option value="ceram">Telhado cerâmico / colonial</option><option value="solo">Estrutura de solo</option><option value="laje">Laje</option></select>
     <div class="g2"><div><label>Cabo CC: distância módulos→inversor (m)</label><input id="lcc" type="number" value="25"></div><div><label>Cabo CA: inversor→padrão (m)</label><input id="lca" type="number" value="12"></div></div>
     <label>Norma da concessionária (editável)</label><textarea id="norma" rows="3" style="width:100%;background:var(--card2);color:var(--texto);border:1px solid var(--borda);border-radius:6px;padding:6px 8px;font-size:12px"></textarea>
-    <label>Figura: localização (print do Google Earth)</label><input id="imgloc" type="file" accept="image/*">
-    <label>Figura: padrão de entrada (foto)</label><input id="imgpad" type="file" accept="image/*">
-    <button type="button" class="btn" style="background:var(--card2);color:var(--amarelo);border:1px solid var(--amarelo);margin-top:8px;padding:7px" onclick="abrirMapa('mod')">☀️ Desenhar os módulos no telhado</button>
-    <label>Figura: disposição dos módulos (ou anexe uma imagem)</label><input id="imgarr" type="file" accept="image/*">
+    <style>.figc{display:flex;gap:8px;align-items:center;background:var(--card2);border:1px solid var(--borda);border-radius:8px;padding:6px;margin-top:4px}
+      .figc .mini{width:84px;height:56px;border-radius:5px;background:#111 center/cover no-repeat;flex:none;display:flex;align-items:center;justify-content:center;color:#666;font-size:20px}
+      .figc .inf{flex:1;font-size:12px;min-width:0}.figc .inf b{display:block;font-size:12px}.figc .org{color:var(--muted);font-size:11px}
+      .figc .bts{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}.figc .bts button,.figc .bts label{display:inline-block;margin:0;font-size:11px;padding:3px 7px;border-radius:5px;background:#222;color:var(--texto);border:1px solid var(--borda);cursor:pointer;width:auto}</style>
+    <label>Figuras do memorial</label>
+    <div class="figc" id="fc-imgloc"></div>
+    <div class="figc" id="fc-imgpad"></div>
+    <div class="figc" id="fc-imgarr"></div>
+    <input id="imgloc" type="file" accept="image/*" style="display:none"><input id="imgpad" type="file" accept="image/*" style="display:none"><input id="imgarr" type="file" accept="image/*" style="display:none">
 
     <h3>Responsável técnico</h3>
     <label>Nome</label><input id="rt" value="Eider Balena — Eng. Eletricista">
@@ -138,6 +143,6 @@
 
 <script src="js/comum.js?v=20261209a"></script>
 <script src="js/equip-cat.js?v=20261210a"></script>
-<script src="js/projeto-gd.js?v=20261210a"></script>
+<script src="js/projeto-gd.js?v=20261211a"></script>
 </body>
 </html>
