@@ -71,6 +71,7 @@
 
   // ── 2) reimpressão pedida pela tela Conversas: em vez de baixar, manda na conversa ──
   const q = new URLSearchParams(location.search), waConv = +q.get('wa');
+  const embutido = q.get('embutido') === '1' && window.parent !== window;   // gerado dentro da tela Conversas
   if (waConv && q.get('pdf')) {
     const _montar = montarPropostaPDF;
     let feito = false;
@@ -88,7 +89,11 @@
             if (!conv) throw new Error('conversa não encontrada');
             await enviarPdf(conv, r.doc, r.arq, mensagemProposta(d));
             aviso('✅ Proposta Nº ' + d.numero + ' enviada no WhatsApp do cliente. Pode fechar esta aba.');
-          } catch (e) { aviso('⚠ Não foi enviada: ' + (e.message || e) + '. O PDF foi baixado para você enviar à mão.', true); baixar(r.arq); }
+            if (embutido) parent.postMessage({ tipo: 'proposta-wa', ok: true, numero: d.numero }, location.origin);
+          } catch (e) {
+            if (embutido) { parent.postMessage({ tipo: 'proposta-wa', ok: false, erro: String(e.message || e) }, location.origin); return; }
+            aviso('⚠ Não foi enviada: ' + (e.message || e) + '. O PDF foi baixado para você enviar à mão.', true); baixar(r.arq);
+          }
         })();
       };
       return r;
