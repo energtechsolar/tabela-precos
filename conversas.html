@@ -129,6 +129,7 @@
       <div class="lista-topo">
         <input class="input" id="busca" placeholder="🔎 Buscar nome ou telefone" oninput="renderLista()">
         <select class="select" id="f-canal" onchange="renderLista()"></select>
+        <a href="#" id="bt-arq" class="muted" style="font-size:12px;display:block;margin:2px 2px 0" onclick="verArquivadas=!verArquivadas;renderLista();return false"></a>
       </div>
       <div class="conversas" id="conversas"></div>
     </div>
@@ -213,7 +214,9 @@ const nomeConv = c => (c.leads && c.leads.nome) || c.nome_contato || telBonito(c
 
 function renderLista() {
   const q = $('busca').value.trim().toLowerCase(), qd = q.replace(/\D/g, ''), canal = +$('f-canal').value || 0;
-  const lista = CONVS.filter(c => (!canal || c.canal_id === canal) &&
+  const nArq = CONVS.filter(c => c.arquivada_em).length, bt = $('bt-arq');
+  if (bt) { bt.textContent = verArquivadas ? '← Voltar para as conversas' : (nArq ? `🗄 Arquivadas (${nArq})` : ''); bt.style.display = verArquivadas || nArq ? 'block' : 'none'; }
+  const lista = CONVS.filter(c => (!canal || c.canal_id === canal) && (verArquivadas ? !!c.arquivada_em : !c.arquivada_em) &&
     (!q || nomeConv(c).toLowerCase().includes(q) || (qd.length >= 3 && c.telefone.includes(qd))));
   $('conversas').innerHTML = lista.length ? lista.map(c => `<div class="conv ${aberta === c.id ? 'ativa' : ''}" onclick="abrir(${c.id})">
       <div class="avatar">${esc(nomeConv(c).trim().charAt(0).toUpperCase() || '?')}</div>
@@ -221,7 +224,26 @@ function renderLista() {
         <div class="conv-nome"><span>${esc(nomeConv(c))}${c.lead_id ? '<span class="tag lead">lead</span>' : ''}${c.atendimento === 'leo' ? '<span class="tag leo">Léo</span>' : ''}</span><span>${quando(c.ultima_msg_em)}</span></div>
         <div class="conv-prev" style="display:flex;justify-content:space-between;gap:6px"><span style="overflow:hidden;text-overflow:ellipsis">${esc(previa(ULT[c.id]))}</span>${c.nao_lidas ? `<span class="badge">${c.nao_lidas}</span>` : ''}</div>
       </div></div>`).join('')
-    : `<div class="vazio">${CONVS.length ? 'Nada encontrado.' : 'Nenhuma conversa ainda. Quando um cliente mandar mensagem, ela aparece aqui.'}</div>`;
+    : `<div class="vazio">${verArquivadas ? 'Nenhuma conversa arquivada.' : CONVS.length ? 'Nada encontrado.' : 'Nenhuma conversa ainda. Quando um cliente mandar mensagem, ela aparece aqui.'}</div>`;
+}
+// arquivar: some da lista, guarda tudo e volta sozinha quando o cliente mandar mensagem nova
+var verArquivadas = false;
+async function arquivarConv(arquivar) {
+  const c = CONVS.find(x => x.id === aberta); if (!c) return;
+  const val = arquivar ? new Date().toISOString() : null;
+  const { error } = await sb.from('whatsapp_conversas').update({ arquivada_em: val }).eq('id', c.id);
+  if (error) { alert('⚠ ' + (/arquivada_em/.test(error.message) ? 'Falta rodar o SQL do arquivamento no Supabase.' : error.message)); return; }
+  c.arquivada_em = val;
+  if (arquivar) fechar(); else renderChat(false);
+  renderLista();
+}
+// excluir de vez (só administrador): apaga a conversa e as mensagens dela
+async function excluirConv() {
+  const c = CONVS.find(x => x.id === aberta); if (!c) return;
+  if (!confirm(`Excluir DE VEZ a conversa com ${nomeConv(c)}?\n\nTodas as mensagens dela somem do CRM e não dá para desfazer. O lead (se houver) não é apagado.\n\nPara só tirar da lista, use "Arquivar".`)) return;
+  const { error } = await sb.rpc('excluir_conversa', { p_id: c.id });
+  if (error) { alert('⚠ ' + error.message); return; }
+  CONVS = CONVS.filter(x => x.id !== c.id); fechar();
 }
 
 async function abrir(id) {
@@ -275,6 +297,9 @@ function renderChat(rolar) {
       <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
         ${c.lead_id ? `<a class="btn btn-sec btn-p" href="crm.html?lead=${c.lead_id}">🗂 Ficha do lead</a><button class="btn btn-sec btn-p" title="Desligar desta conversa (o lead não é apagado)" onclick="desligarLead()">✕</button>`
           : `<button class="btn btn-sec btn-p" onclick="abrirLigar()">🔗 Ligar a um lead</button><button class="btn btn-p" onclick="criarLead()">➕ Criar lead</button>`}
+        ${c.arquivada_em ? `<button class="btn btn-sec btn-p" title="Volta para a lista de conversas" onclick="arquivarConv(false)">↩ Desarquivar</button>`
+          : `<button class="btn btn-sec btn-p" title="Tira da lista; volta sozinha se o cliente mandar mensagem" onclick="arquivarConv(true)">🗄 Arquivar</button>`}
+        ${perfil && perfil.admin ? `<button class="btn btn-sec btn-p" title="Excluir de vez (só administrador)" style="color:#f87171" onclick="excluirConv()">🗑</button>` : ''}
       </div>
     </div>
     <div id="ligar" class="ligar" style="display:${painelLigar ? 'block' : 'none'}"></div>
