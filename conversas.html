@@ -71,7 +71,7 @@
   .bolha.entrada .selo-reac { right:auto; left:8px; }
   .bolha:has(.selo-reac) { margin-bottom:10px; }
   .bolha.pisca { outline:2px solid var(--amarelo); }
-  @media (hover:none) { .acoes-msg { display:flex; position:static; background:none; border:0; justify-content:flex-end; padding:0; margin-bottom:2px; } }
+  @media (hover:none) { .bolha:hover .acoes-msg, .bolha:focus-within .acoes-msg { display:none; } .bolha.mostra-acoes .acoes-msg { display:flex; } .acoes-msg button { font-size:18px; padding:4px 7px; } }
   .bolha img { max-width:260px; max-height:260px; border-radius:6px; display:block; cursor:pointer; }
   .bolha audio { width:240px; }
   .ok-lida { color:#38bdf8; } .falhou { color:var(--vermelho); }
@@ -222,7 +222,7 @@ async function carregarUltimas() {
   ULT = {}; (data || []).forEach(m => { if (!ULT[m.conversa_id]) ULT[m.conversa_id] = m; });
 }
 const ICONE = { imagem: '📷 Foto', audio: '🎤 Áudio', video: '🎬 Vídeo', documento: '📄 Documento', localizacao: '📍 Localização', modelo: '📋 Mensagem modelo' };
-const previa = m => m ? (m.direcao === 'saida' ? '✓ ' : '') + (m.texto || ICONE[m.tipo] || '') : '';
+const previa = m => m ? (m.direcao === 'saida' ? '✓ ' : '') + (legivel(m.texto) || ICONE[m.tipo] || '') : '';
 const nomeConv = c => (c.leads && c.leads.nome) || c.nome_contato || telBonito(c.telefone);
 
 function renderLista() {
@@ -279,6 +279,19 @@ function tique(m) {
   if (m.status === 'falhou') return ` <span class="falhou" title="${esc(m.erro || '')}">⚠ não enviada</span>`;
   return { pendente: ' 🕓', enviada: ' ✓', entregue: ' ✓✓', lida: ' <span class="ok-lida">✓✓</span>' }[m.status] || '';
 }
+// texto vindo de link mal montado (ex.: "Vim%20do%20Instagram") → "Vim do Instagram"
+const legivel = t => { t = String(t || ''); if (!/%[0-9A-Fa-f]{2}/.test(t) || /\s/.test(t.trim())) return t; try { return decodeURIComponent(t.replace(/\+/g, ' ')); } catch (_) { return t; } };
+// celular: tocar na mensagem mostra/esconde os botões (responder, reagir, copiar)
+var tocada = null;
+function tocarMsg(ev, id) {
+  if (!window.matchMedia('(hover:none)').matches || !id) return;
+  if (ev.target.closest('button, a, audio, video, img, .citacao')) return;
+  tocada = tocada === id ? null : id;
+  document.querySelectorAll('.bolha.mostra-acoes').forEach(b => b.classList.remove('mostra-acoes'));
+  if (tocada) { const el = $('msg-' + id); if (el) el.classList.add('mostra-acoes'); }
+}
+// formatação do WhatsApp: *negrito*, _itálico_, ~riscado~ (o texto é escapado antes)
+const fmtWa = t => esc(t).replace(/(^|[\s(])\*([^*\n]+)\*(?=[\s).,!?:;]|$)/g, '$1<b>$2</b>').replace(/(^|[\s(])_([^_\n]+)_(?=[\s).,!?:;]|$)/g, '$1<i>$2</i>').replace(/(^|[\s(])~([^~\n]+)~(?=[\s).,!?:;]|$)/g, '$1<s>$2</s>');
 function corpo(m) {
   const u = m.midia_path ? urlsMidia[m.midia_path] : null;
   let h = '';
@@ -287,10 +300,15 @@ function corpo(m) {
     else if (m.tipo === 'imagem') h += `<img class="ver" src="${u}" alt="foto" title="Ver" onclick="abrirVisor('${m.id}')">`;
     else if (m.tipo === 'audio') h += `<audio controls src="${u}"></audio>`;
     else if (m.tipo === 'video') h += `<video controls src="${u}" style="max-width:260px"></video>`;
-    else h += `<a href="#" class="ver" onclick="abrirVisor('${m.id}');return false">📄 ${esc(m.texto || 'Abrir documento')}</a>`;
-    if (m.texto && m.tipo !== 'documento') h += `<div>${esc(m.texto)}</div>`;
+    else {   // documento: só uma linha é o link; a legenda (ex.: resumo da proposta) aparece como texto
+      const t = String(m.texto || ''), legenda = /\n/.test(t) || t.length > 60 || !/\.[a-z0-9]{2,5}$/i.test(t.trim());
+      const rotulo = !legenda ? (t || 'Abrir documento') : /proposta/i.test(t) || /proposta/i.test(m.midia_path || '') ? 'Abrir proposta em PDF' : /pdf/i.test(m.midia_mime || '') ? 'Abrir PDF' : 'Abrir documento';
+      h += `<a href="#" class="ver" onclick="abrirVisor('${m.id}');return false">📄 ${esc(rotulo)}</a>`;
+      if (legenda && t) h += `<div style="margin-top:4px">${fmtWa(t)}</div>`;
+    }
+    if (m.texto && m.tipo !== 'documento') h += `<div>${fmtWa(m.texto)}</div>`;
   } else if (['imagem', 'audio', 'video', 'documento'].includes(m.tipo)) h += `<span class="muted">${ICONE[m.tipo]} (não foi possível baixar)</span>${m.texto ? '<div>' + esc(m.texto) + '</div>' : ''}`;
-  else h += esc(m.texto || ICONE[m.tipo] || '');
+  else h += m.texto ? fmtWa(legivel(m.texto)) : esc(ICONE[m.tipo] || '');
   return h;
 }
 function renderChat(rolar) {
@@ -309,7 +327,7 @@ function renderChat(rolar) {
     const citHtml = cit ? `<div class="citacao" onclick="irPara(${cit.id})"><b>${cit.direcao === 'entrada' ? esc(nomeConv(c)) : 'Você'}</b>${esc(previaMsg(cit))}</div>` : '';
     const rc = m.id_externo && REAC[m.id_externo] ? Object.values(REAC[m.id_externo]).filter(Boolean).join(' ') : '';
     const acoes = /^tmp/.test(String(m.id)) ? '' : `<div class="acoes-msg">${m.id_externo && podeLivre ? `<button title="Responder citando esta mensagem" onclick="responderMsg(${m.id})">↩</button><button title="Reagir com 👍" onclick="reagirMsg(${m.id},'👍')">👍</button><button title="Reagir com ❤️" onclick="reagirMsg(${m.id},'❤️')">❤️</button>` : ''}${m.texto ? `<button title="Copiar o texto" onclick="copiarMsg(${m.id})">📋</button>` : ''}</div>`;
-    bolhas += `<div class="bolha ${m.direcao}" id="msg-${m.id}">${acoes}${m.direcao === 'saida' && m.autor ? `<div class="autor">${esc(m.autor === 'leo' ? '🤖 Léo' : m.autor.split('@')[0])}</div>` : ''}${citHtml}${corpo(m)}<div class="rodape">${hora(m.criado_em)}${tique(m)}</div>${rc ? `<span class="selo-reac">${rc}</span>` : ''}</div>`;
+    bolhas += `<div class="bolha ${m.direcao}${tocada === m.id ? ' mostra-acoes' : ''}" id="msg-${m.id}" onclick="tocarMsg(event,${typeof m.id === 'number' ? m.id : 0})">${acoes}${m.direcao === 'saida' && m.autor ? `<div class="autor">${esc(m.autor === 'leo' ? '🤖 Léo' : m.autor.split('@')[0])}</div>` : ''}${citHtml}${corpo(m)}<div class="rodape">${hora(m.criado_em)}${tique(m)}</div>${rc ? `<span class="selo-reac">${rc}</span>` : ''}</div>`;
   });
   const caixa = $('msgs'), noFim = caixa ? caixa.scrollHeight - caixa.scrollTop - caixa.clientHeight < 80 : true;
   const rascunho = $('texto') ? $('texto').value : '';
@@ -362,7 +380,7 @@ function fechar() { aberta = null; $('app').classList.remove('aberta'); history.
 
 // ── responder citando, reagir, copiar ──
 var respondendo = null;
-const previaMsg = m => { const t = String(m.texto || ICONE[m.tipo] || '').replace(/\s+/g, ' '); return t.length > 90 ? t.slice(0, 90) + '…' : t; };
+const previaMsg = m => { const t = String(legivel(m.texto) || ICONE[m.tipo] || '').replace(/\s+/g, ' '); return t.length > 90 ? t.slice(0, 90) + '…' : t; };
 function responderMsg(id) { respondendo = MSGS.find(x => x.id === id) || null; renderChat(false); if ($('texto')) $('texto').focus(); }
 function irPara(id) { const el = $('msg-' + id); if (!el) return; el.scrollIntoView({ block: 'center', behavior: 'smooth' }); el.classList.add('pisca'); setTimeout(() => el.classList.remove('pisca'), 1200); }
 function copiarMsg(id) { const m = MSGS.find(x => x.id === id); if (!m || !m.texto) return; navigator.clipboard.writeText(String(m.texto).replace(/^🎤 /, '')).then(() => toastProp('📋 Texto copiado.')).catch(() => alert('Não foi possível copiar.')); }
