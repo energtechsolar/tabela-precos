@@ -114,6 +114,7 @@
     .app.aberta .lista { display:none; } .app:not(.aberta) .chat { display:none; }
     .voltar { display:inline-block; } .bolha { max-width:88%; } .header-title { text-align:left; }
   }
+body.arrastando::after { content:'📎 Solte aqui para anexar na conversa'; position:fixed; inset:12px; border:3px dashed var(--amarelo,#FFC107); border-radius:16px; background:rgba(0,0,0,.6); color:#fff; font:700 22px Barlow,sans-serif; display:flex; align-items:center; justify-content:center; z-index:999; pointer-events:none; }
 </style>
 </head>
 <body>
@@ -360,7 +361,7 @@ function renderChat(rolar) {
       <label class="btn-ico" title="Anexar foto, PDF, documento, vídeo ou áudio" style="${podeLivre ? '' : 'opacity:.4;pointer-events:none'}">📎<input type="file" id="arq" style="display:none" onchange="escolherAnexo(this)"></label>
       ${c.lead_id ? `<button class="btn-ico" title="Documentos da ficha do lead (CNH, fatura, fotos...)" onclick="alternarDocs()" ${podeLivre ? '' : 'disabled'}>📂</button>` : ''}
       <button class="btn-ico" title="Mensagens rápidas (ou digite / na mensagem)" onclick="alternarRapidas()" ${podeLivre ? '' : 'disabled'}>⚡</button>
-      <textarea class="input" id="texto" rows="1" placeholder="${podeLivre ? 'Escreva uma mensagem… (/ = mensagens rápidas · Enter envia)' : 'Conversa livre fechada (mais de 24 h)'}" ${podeLivre ? '' : 'disabled'}
+      <textarea class="input" id="texto" rows="1" placeholder="${podeLivre ? 'Escreva uma mensagem… (/ = rápidas · Enter envia · cole ou arraste arquivos)' : 'Conversa livre fechada (mais de 24 h)'}" ${podeLivre ? '' : 'disabled'}
         oninput="this.style.height='auto';this.style.height=Math.min(this.scrollHeight,140)+'px';digitou(this)" onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();enviar()}"></textarea>
       <button class="btn-ico" title="Agendar esta mensagem para outro dia e hora" onclick="alternarAgendar()" ${podeLivre ? '' : 'disabled'}>⏰</button>
       <button class="btn" id="btn-enviar" onclick="enviar()" ${podeLivre ? '' : 'disabled'}>Enviar</button>
@@ -461,6 +462,10 @@ function fotoJpg(arquivo, maxPx) {
 }
 async function escolherAnexo(input) {
   const f = input.files && input.files[0]; input.value = '';
+  if (f) anexarArquivo(f);
+}
+// mesmo caminho para 📎, colar (Ctrl+V / colar no celular) e arrastar um arquivo para a conversa
+async function anexarArquivo(f) {
   if (!f) return;
   let arquivo = f, mime = (f.type || 'application/octet-stream').toLowerCase(), nome = f.name || 'arquivo', aviso = '';
   if (mime.startsWith('image/') && (!/^image\/(jpeg|png)$/.test(mime) || f.size > 4.8 * 1048576)) {
@@ -475,6 +480,39 @@ async function escolherAnexo(input) {
   renderChat(true);
   if ($('texto')) $('texto').focus();
 }
+// colar ou arrastar: só com uma conversa aberta e a conversa livre (24 h) aberta
+const podeAnexarAgora = () => !!aberta && !!$('texto') && !$('texto').disabled;
+function arquivosDe(dt) {
+  if (!dt) return [];
+  const fs = [...(dt.files || [])];
+  if (!fs.length) [...(dt.items || [])].forEach(it => { if (it.kind === 'file') { const f = it.getAsFile(); if (f) fs.push(f); } });
+  return fs;
+}
+function nomeColado(f) {   // print colado chega como "image.png": dá um nome melhor
+  if (f.name && !/^image\.(png|jpe?g|gif|webp)$/i.test(f.name)) return f;
+  const ext = ((f.type || 'image/png').split('/')[1] || 'png').replace('jpeg', 'jpg');
+  try { return new File([f], 'imagem-' + new Date().toISOString().slice(0, 19).replace(/[-:T]/g, '') + '.' + ext, { type: f.type }); } catch (_) { return f; }
+}
+document.addEventListener('paste', ev => {
+  if (!podeAnexarAgora()) return;
+  const fs = arquivosDe(ev.clipboardData); if (!fs.length) return;   // texto colado segue normal
+  ev.preventDefault();
+  if (fs.length > 1) alert('Vai 1 arquivo por mensagem: anexei o primeiro. Envie e cole/arraste o próximo.');
+  anexarArquivo(nomeColado(fs[0]));
+});
+let arrasto = 0;
+const temArquivo = ev => ev.dataTransfer && [...(ev.dataTransfer.types || [])].includes('Files');
+document.addEventListener('dragenter', ev => { if (!temArquivo(ev) || !podeAnexarAgora()) return; ev.preventDefault(); arrasto++; document.body.classList.add('arrastando'); });
+document.addEventListener('dragover', ev => { if (!temArquivo(ev) || !podeAnexarAgora()) return; ev.preventDefault(); ev.dataTransfer.dropEffect = 'copy'; });
+document.addEventListener('dragleave', ev => { if (!temArquivo(ev)) return; arrasto = Math.max(0, arrasto - 1); if (!arrasto) document.body.classList.remove('arrastando'); });
+document.addEventListener('drop', ev => {
+  if (!temArquivo(ev)) return;
+  ev.preventDefault(); arrasto = 0; document.body.classList.remove('arrastando');
+  if (!podeAnexarAgora()) { alert(aberta ? 'Conversa livre fechada (mais de 24 h): não dá para enviar arquivo agora.' : 'Abra uma conversa antes de soltar o arquivo.'); return; }
+  const fs = arquivosDe(ev.dataTransfer); if (!fs.length) return;
+  if (fs.length > 1) alert('Vai 1 arquivo por mensagem: anexei o primeiro. Envie e arraste o próximo.');
+  anexarArquivo(fs[0]);
+});
 function tirarAnexo(semRender) { if (anexo && anexo.previa) URL.revokeObjectURL(anexo.previa); anexo = null; if (!semRender) renderChat(false); }
 
 // ── mensagens rápidas (textos prontos da empresa; {nome} = primeiro nome do cliente) ──
