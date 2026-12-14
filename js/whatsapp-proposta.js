@@ -8,7 +8,15 @@
   const JANELA_MS = 24 * 3600 * 1000;
   const pode = () => typeof perfil !== 'undefined' && perfil && (perfil.admin || perfil.papel === 'interno');
   const seguro = t => String(t || 'proposta.pdf').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^\w.-]+/g, '_').slice(-80);
-  const aviso = (t, erro) => { const a = document.getElementById('aviso-crm'); if (a) { a.textContent = t; a.style.display = 'block'; a.style.borderColor = erro ? '#f87171' : '#4ade80'; } };
+  const linkConversa = id => { const l = document.createElement('a'); l.href = 'conversas.html?conversa=' + id; l.textContent = '💬 Abrir a conversa';
+    l.style.cssText = 'display:inline-block;margin-left:10px;padding:6px 14px;border-radius:8px;background:#25d366;color:#0b0b0b;font-weight:700;text-decoration:none'; return l; };
+  const aviso = (t, erro, convId) => {
+    const a = document.getElementById('aviso-crm');
+    if (a) { a.textContent = t; a.style.display = 'block'; a.style.borderColor = erro ? '#f87171' : '#4ade80'; if (convId) a.appendChild(linkConversa(convId)); }
+    // também logo abaixo dos botões da proposta, onde o vendedor está olhando
+    const st = document.getElementById('proposta-status');
+    if (st && convId) { st.textContent = t; st.className = 'proposta-status ok'; st.appendChild(linkConversa(convId)); }
+  };
 
   async function conversaDoLead(leadId) {
     const { data } = await sb.from('whatsapp_conversas').select('id, empresa_id, ultima_entrada_em').eq('lead_id', leadId)
@@ -42,7 +50,7 @@
       const fotos = await fotosDaProposta(typeof capaDaProposta !== 'undefined' ? capaDaProposta : null);
       const { doc, arq } = montarPropostaPDF(d, fotos);
       await enviarPdf(conv, doc, arq, mensagemProposta(d));
-      aviso('✅ Proposta Nº ' + d.numero + ' enviada no WhatsApp do cliente (PDF + resumo). Acompanhe em 💬 Conversas.');
+      aviso('✅ Proposta Nº ' + d.numero + ' enviada no WhatsApp do cliente (PDF + resumo).', false, conv.id);
     } catch (e) { aviso('⚠ Não foi enviada: ' + (e.message || e), true); alert('⚠ Não foi enviada: ' + (e.message || e)); }
     finally { if (btn) { btn.disabled = false; btn.textContent = txt; } }
   };
