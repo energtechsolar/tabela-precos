@@ -500,6 +500,15 @@ try {
         <input type="number" class="proposta-input" id="prop-consumo" min="0" step="10" placeholder="Ex: 520">
       </div>
       <div class="proposta-field">
+        <label>Padrão de entrada (ligação)</label>
+        <select class="proposta-input" id="prop-ligacao">
+          <option value="monofasico">Monofásico (mínimo 30 kWh)</option>
+          <option value="bifasico" selected>Bifásico (mínimo 50 kWh)</option>
+          <option value="trifasico">Trifásico (mínimo 100 kWh)</option>
+        </select>
+        <div class="regiao-aviso" style="margin-top:4px">A nova conta já usa as regras de 2027: taxa mínima ou Fio B (o maior) + a nova taxa ECR sobre a energia compensada.</div>
+      </div>
+      <div class="proposta-field">
         <label>Quer gerar para (R$/mês) — opcional</label>
         <input type="number" class="proposta-input" id="prop-conta-meta" min="0" step="10" placeholder="Ex: 800">
         <div class="regiao-aviso" style="margin-top:4px">Só se o cliente quer gerar mais do que gasta hoje (aumento de consumo, ar-condicionado, carro elétrico, créditos para outra unidade). A economia da proposta passa a ser calculada sobre esse valor.</div>
@@ -936,13 +945,13 @@ try {
 <script src="js/comum.js?v=20261019a"></script>
 <script src="js/precificador.js?v=20261103a"></script>
 <script src="js/logo.js?v=20261019a"></script>
-<script src="js/pdf.js?v=20261103a"></script>
-<script src="js/proposta.js?v=20261103a"></script>
+<script src="js/pdf.js?v=20261214c"></script>
+<script src="js/proposta.js?v=20261214c"></script>
 <script src="js/admin.js?v=20261030a"></script>
-<script src="js/app.js?v=20261103a"></script>
+<script src="js/app.js?v=20261214c"></script>
 <script src="js/kit.js?v=20261028e"></script>
 <script src="js/whatsapp-proposta.js?v=20261211a"></script>
-<script src="js/fatura.js?v=20261028e"></script>
+<script src="js/fatura.js?v=20261214c"></script>
 <script>
 function alternarTabela(mostrar) {
   const oculta = typeof mostrar === 'boolean' ? !mostrar : !document.body.classList.contains('tabela-oculta');
