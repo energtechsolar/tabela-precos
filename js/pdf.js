@@ -179,7 +179,7 @@ function montarPropostaPDF(d, fotos) {
   if (d.conta) {
     if (d.usaMeta) res.push(['casa', 'Conta prevista (sem solar)', brl0(d.conta) + '/mês', d.contaHoje ? 'hoje: ' + brl0(d.contaHoje) + '/mês' : 'consumo previsto', AZ]);
     else res.push(['casa', 'Conta atual (estimada)', brl0(d.conta) + '/mês', d.consumo ? kwh(d.consumo) + ' kWh/mês' : '', AZ]);
-    res.push(['casa', 'Nova conta (estimada)', brl0(d.novaConta) + '/mês', 'apenas taxa mínima', VD]);
+    res.push(['casa', 'Nova conta (estimada)', brl0(d.novaConta) + '/mês', d.nc ? 'regras de 2027 (Fio B + ECR)' : 'apenas taxa mínima', VD]);
   }
   const rw = (CW - 3 * (res.length - 1)) / res.length;
   res.forEach(([ic, r, v, s, c], i) => {
@@ -569,8 +569,8 @@ function montarPropostaPDF(d, fotos) {
     tituloArte('grafico', 'QUANTO VOCÊ PAGA POR MÊS', y1);
     const nova = d.novaConta || d.taxa || 0, durante = menorParcela + nova;
     const barras = [[d.usaMeta ? 'Conta prevista sem solar' : 'Conta de luz hoje', d.conta, [198,40,40], ''],
-                    ['Com solar, durante as parcelas', durante, AM, 'parcela a partir de ' + brl0(menorParcela) + ' + conta mínima ' + brl0(nova)],
-                    ['Com solar, depois de quitado', nova, VD, 'só a conta mínima da ' + conc]];
+                    ['Com solar, durante as parcelas', durante, AM, 'parcela a partir de ' + brl0(menorParcela) + (d.nc ? ' + nova conta ' : ' + conta mínima ') + brl0(nova)],
+                    ['Com solar, depois de quitado', nova, VD, d.nc ? 'só a nova conta da ' + conc + ' (regras de 2027)' : 'só a conta mínima da ' + conc]];
     const hRow = Math.min(15, (livre - (y1 - y0) - 8) / 3), by = y1 + 4;
     caixa(X0, by, CW, hRow * 3 + 4, CZC, BD);
     const lx = X0 + 5, bx = X0 + 62, bwMax = CW - 62 - 30, maxV = Math.max(...barras.map(b => b[1]));

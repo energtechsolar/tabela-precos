@@ -567,6 +567,8 @@ async function salvarOrcamentoAgora() {
       conta_id: contaSel().id || null,
       tarifa: +(tipo === 'importado' ? valorCampo('imp-tarifa') : valorCampo('input-tarifa')) || 0.89,
       taxa: +valorCampo('imp-taxa-conc') || 50,
+      ligacao: valorCampo('prop-ligacao') || 'bifasico',
+      ...(r => r ? { regra_conta: '2027', regra_param: r } : {})(typeof regraContaAtual === 'function' ? regraContaAtual() : null),
       valor_kit: (document.querySelector('input[name="modo-valor"]:checked') || {}).value === 'separado' ? (+document.getElementById('prop-valor-kit').value || null) : null,
       repasse_pct: +PROPOSTA_CFG.repasse_pct || 0,
       revisao_de: revisaoDe || null,
@@ -654,7 +656,7 @@ async function carregarRevisao(id) {
   // região, tarifa e régua como estavam na proposta
   if (dd.regiao && dd.regiao.id && REGIOES.some(r => r.id === dd.regiao.id)) mudarRegiao(dd.regiao.id);
   const pre = (el, v) => { const e = document.getElementById(el); if (e && v != null && v !== '') e.value = v; };
-  pre(tipo === 'importado' ? 'imp-tarifa' : 'input-tarifa', dd.tarifa); pre('imp-taxa-conc', dd.taxa);
+  pre(tipo === 'importado' ? 'imp-tarifa' : 'input-tarifa', dd.tarifa); pre('imp-taxa-conc', dd.taxa); pre('prop-ligacao', dd.ligacao);
   document.getElementById('slider-adicional').value = +dd.adicional || 0;
   document.getElementById('slider-desconto').value = +dd.desconto_pct || 0;
   trocarAbaPorNome(tipo);

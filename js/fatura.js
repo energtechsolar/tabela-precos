@@ -163,6 +163,7 @@ function aplicarFatura() {
   por('prop-endereco', val('fat-endereco'));
   por('prop-cep', val('fat-cep'));
   por('prop-concessionaria', val('fat-conc'));
+  if (_faturaTela && ['monofasico', 'bifasico', 'trifasico'].includes(_faturaTela.fornecimento) && document.getElementById('prop-ligacao')) document.getElementById('prop-ligacao').value = _faturaTela.fornecimento;
   const cid = document.getElementById('prop-cidade');
   if (cid && val('fat-cidade') && cid.value.trim() !== val('fat-cidade')) { cid.value = val('fat-cidade'); if (typeof regiaoPelaCidade === 'function') regiaoPelaCidade(); }
   aplicarConsumoFatura();

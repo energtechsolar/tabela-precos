@@ -40,6 +40,12 @@ const PROPOSTA_PADRAO = {
   avista_itens: 'Pagamento único, sem juros\nMelhor valor final\nLiberação imediata do projeto',
   parcelado_itens: 'Condição facilitada\nSem burocracia\nParcelamento direto com a Energtech',
   finame_itens: 'Linha BNDES para equipamentos nacionais\nParcelas fixas',
+  // conta de luz depois do solar — regra 2027 (Lei 15.269/2025: Fio B 75% + ECR, GD II)
+  regra_conta: '2027',          // '2027' = Fio B 75% + ECR · 'antiga' = só a taxa mínima
+  fiob_kwh: 0.185,              // R$ por kWh compensado (Fio B 75%, com impostos)
+  ecr_kwh: 0.224,               // R$ por kWh compensado (ECR, com impostos — estimativa conservadora)
+  autoconsumo_pct: 30,          // % do consumo usado na hora em que gera (não paga Fio B nem ECR)
+  minimo_mono_kwh: 30, minimo_bi_kwh: 50, minimo_tri_kwh: 100,
   fin_ativo: true,
   fin_banco: 'Caixa',
   fin_taxa_mes: 0.99,
@@ -200,6 +206,7 @@ function coletarDadosProposta() {
     estrutura: valorCampo('prop-estrutura') || 'fibrocimento',
     tarifa: +(tipo === 'importado' ? valorCampo('imp-tarifa') : valorCampo('input-tarifa')) || 0.89,
     taxa: +valorCampo('imp-taxa-conc') || 50,
+    ligacao: valorCampo('prop-ligacao') || 'bifasico', regraConta: regraContaAtual(),
     conta: +valorCampo('prop-conta') || 0, consumo: +valorCampo('prop-consumo') || 0, meta: +valorCampo('prop-conta-meta') || 0,
     modoValor: (document.querySelector('input[name="modo-valor"]:checked') || {}).value || 'global',
     valorKit: +valorCampo('prop-valor-kit') || 0,
@@ -219,6 +226,28 @@ function coletarDadosProposta() {
   });
 }
 
+// ── conta de luz com solar — regra 2027 (Fio B 75% + ECR) ──
+// parâmetros atuais da configuração (vão junto no orçamento salvo, para reimprimir igual)
+function regraContaAtual() {
+  const c = PROPOSTA_CFG;
+  if (String(c.regra_conta || '2027') !== '2027') return null;
+  return { ano: '2027', fiob_kwh: +c.fiob_kwh || 0.185, ecr_kwh: +c.ecr_kwh || 0.224, autoconsumo_pct: c.autoconsumo_pct != null && c.autoconsumo_pct !== '' ? +c.autoconsumo_pct : 30,
+    minimo: { monofasico: +c.minimo_mono_kwh || 30, bifasico: +c.minimo_bi_kwh || 50, trifasico: +c.minimo_tri_kwh || 100 } };
+}
+// consumo e geração em kWh/mês; tarifa com impostos (R$/kWh)
+function contaComSolar2027({ consumo, geracao, tarifa, ligacao, p }) {
+  p = p || regraContaAtual() || { fiob_kwh: 0.185, ecr_kwh: 0.224, autoconsumo_pct: 30, minimo: { monofasico: 30, bifasico: 50, trifasico: 100 } };
+  const C = Math.max(0, +consumo || 0), G = Math.max(0, +geracao || 0), T = +tarifa || 0.89;
+  const s = Math.min(100, Math.max(0, +p.autoconsumo_pct || 0)) / 100;
+  const auto = Math.min(C * s, G);                  // usado na hora: não passa pela rede
+  const compensado = Math.min(G - auto, C - auto);  // créditos que abatem o consumo
+  const falta = Math.max(0, C - auto - compensado); // o que o sistema não cobre (paga a tarifa cheia)
+  const minKwh = (p.minimo || {})[ligacao] || (p.minimo || {}).bifasico || 50;
+  const minimo = minKwh * T, fioB = compensado * (+p.fiob_kwh || 0), ecr = compensado * (+p.ecr_kwh || 0);
+  const base = Math.max(minimo, fioB + falta * T);  // paga o maior entre a taxa mínima e (Fio B + o que faltou)
+  return { total: base + ecr, minimo, fioB, ecr, falta: falta * T, compensado, autoconsumo: auto, usaMinimo: minimo >= fioB + falta * T, minKwh };
+}
+
 // mesmos cálculos para a proposta nova e para reimprimir uma proposta salva
 function calcularDadosProposta(e) {
   const { item, calc, tipo, orientacao, estrutura, tarifa, taxa } = e;
@@ -231,8 +260,17 @@ function calcularDadosProposta(e) {
   if (usaMeta) { consumo = consumo && conta ? Math.round(consumo * meta / conta) : Math.round(meta / tarifa); conta = meta; }
   const geracao  = item.simples ? 0 : Math.round(item.kwp * (e.regiao.fator || fatorRegiao()) * (FATOR_ORIENTACAO[orientacao] || 1));
   const creditos = geracao * tarifa;
-  const economia = conta ? Math.max(0, Math.min(creditos, conta - taxa)) : Math.max(0, creditos - taxa);
-  const novaConta = conta ? Math.max(taxa, conta - economia) : null;
+  let economia, novaConta, nc = null;
+  if (e.regraConta && e.regraConta.ano === '2027' && !item.simples) {
+    // regra 2027: taxa mínima (ou Fio B 75%) + ECR sobre a energia compensada; o autoconsumo na hora não paga nada
+    nc = contaComSolar2027({ consumo: consumo || geracao, geracao, tarifa, ligacao: e.ligacao, p: e.regraConta });
+    const base = conta || (consumo || geracao) * tarifa;
+    novaConta = conta ? Math.min(conta, nc.total) : null;
+    economia = Math.max(0, base - nc.total);
+  } else {
+    economia = conta ? Math.max(0, Math.min(creditos, conta - taxa)) : Math.max(0, creditos - taxa);
+    novaConta = conta ? Math.max(taxa, conta - economia) : null;
+  }
   const valor = calc.valorFinal;
   // desconto só no à vista: entrada + parcelas e financiamentos usam o valor cheio (sem o desconto).
   // Propostas salvas antes desta regra (sem a marca desconto_so_avista) reimprimem como foram enviadas.
@@ -268,7 +306,7 @@ function calcularDadosProposta(e) {
     // preço riscado ("de ... por ...") quando houve desconto
     valorDe: novaRegra ? (cheioTabela > valor + 0.5 && modoPag !== 'negociada' ? cheioTabela : null) : (+item.inv_r > valor + 0.5 ? +item.inv_r : null),
     contaHoje, consumoHoje, usaMeta,
-    tipo, item, valor, orientacao, estrutura, tarifa, taxa, conta, consumo, geracao, economia, novaConta, paybackMeses, eco25, pag,
+    tipo, item, valor, orientacao, estrutura, tarifa, taxa, conta, consumo, geracao, economia, novaConta, nc, ligacao: e.ligacao, paybackMeses, eco25, pag,
     nome: e.nome, cpf: e.cpf, telefone: e.telefone, email: e.email, cidade: e.cidade,
     endereco: e.endereco || '', cep: e.cep || '', uc: e.uc || '', concessionaria: e.concessionaria || '', titularUc: e.titularUc || '',
     regiao: e.regiao, numero: e.numero, emissao, data: emissao.toLocaleDateString('pt-BR'), validade: validade.toLocaleDateString('pt-BR'),
@@ -297,6 +335,7 @@ async function reimprimirProposta(id) {
   const d = calcularDadosProposta({
     item: kit, calc, tipo: o.tipo, orientacao: dd.orientacao || 'norte', estrutura: dd.estrutura || 'fibrocimento',
     tarifa: +dd.tarifa || 0.89, taxa: +dd.taxa || 50,
+    ligacao: dd.ligacao || 'bifasico', regraConta: dd.regra_conta ? { ano: dd.regra_conta, ...(dd.regra_param || {}) } : null,
     conta: +dd.conta_atual || 0, consumo: +dd.consumo_kwh || 0, meta: +dd.conta_meta || 0,
     modoValor: dd.modo_valor, valorKit: +dd.valor_kit || 0,
     itens: Array.isArray(dd.itens) && dd.itens.length ? dd.itens : itensDoKit(kit, o.tipo).split('\n'),
@@ -371,8 +410,8 @@ function mensagemProposta(d) {
     `💡 *Economia estimada:* ${brl(d.economia)} por mês`,
   );
   if (d.item.simples) { /* sem conta de luz */ }
-  else if (d.conta && d.usaMeta) linhasMsg.push(`📉 *Conta de luz:* considerando o consumo previsto de ${brl(d.conta)} por mês, passa para cerca de ${brl(d.novaConta)}`);
-  else if (d.conta) linhasMsg.push(`📉 *Sua conta de luz:* de ${brl(d.conta)} para cerca de ${brl(d.novaConta)}`);
+  else if (d.conta && d.usaMeta) linhasMsg.push(`📉 *Conta de luz:* considerando o consumo previsto de ${brl(d.conta)} por mês, passa para cerca de ${brl(d.novaConta)}` + (d.nc ? ' (já com as regras de 2027)' : ''));
+  else if (d.conta) linhasMsg.push(`📉 *Sua conta de luz:* de ${brl(d.conta)} para cerca de ${brl(d.novaConta)}` + (d.nc ? ' (já com as regras de 2027)' : ''));
   linhasMsg.push(d.valorDe ? `💰 *Investimento:* de ~${brl(d.valorDe)}~ por *${brl(d.valor)}*${avista}` : `💰 *Investimento:* ${brl(d.valor)}`);
   if (d.modoValor === 'separado') linhasMsg.push(`     (kit ${brl(d.valorKit)} + mão de obra ${brl(d.valorServico)})`);
   linhasMsg.push(`💳 *Pagamento:* ${pagamento}`);
@@ -674,6 +713,13 @@ const CAMPOS_PROPOSTA = [
   ['avista_itens', 'Opção à vista — vantagens (uma por linha)', 'textarea'],
   ['parcelado_itens', 'Entrada + parcelas (importados) — vantagens', 'textarea'],
   ['finame_itens', 'FINAME (nacionais) — vantagens', 'textarea'],
+  ['regra_conta', 'Nova conta com solar — regra ("2027" = Fio B 75% + ECR; "antiga" = só a taxa mínima)', 'input'],
+  ['fiob_kwh', 'Regra 2027 — Fio B por kWh compensado (R$, com impostos)', 'number'],
+  ['ecr_kwh', 'Regra 2027 — ECR por kWh compensado (R$, com impostos)', 'number'],
+  ['autoconsumo_pct', 'Regra 2027 — autoconsumo na hora da geração (% do consumo, sem Fio B/ECR)', 'number'],
+  ['minimo_mono_kwh', 'Taxa mínima monofásico (kWh)', 'number'],
+  ['minimo_bi_kwh', 'Taxa mínima bifásico (kWh)', 'number'],
+  ['minimo_tri_kwh', 'Taxa mínima trifásico (kWh)', 'number'],
   ['fin_ativo', 'Mostrar opção 3 — financiamento bancário', 'check'],
   ['fin_banco', 'Financiamento — banco', 'input'],
   ['fin_taxa_mes', 'Financiamento — taxa ao mês usada no cálculo (não aparece no PDF)', 'number'],
