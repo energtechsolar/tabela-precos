@@ -667,7 +667,9 @@ function abrirVisor(id) {
         <button class="btn btn-p" onclick="salvarNaFicha('${m.id}', 'fatura')">🔎 Ler fatura</button>
         <button class="btn btn-p" onclick="salvarNaFicha('${m.id}', 'cnh')">🪪 Ler CNH / RG</button>
         <span class="muted" id="visor-msg"></span></div>`
-    : '<div class="visor-ficha muted">Para salvar este arquivo na ficha (e ler fatura ou CNH), ligue a conversa a um lead: "🔗 Ligar a um lead".</div>';
+    : `<div class="visor-ficha"><span class="muted">Esta conversa ainda não tem lead. Para salvar na ficha e ler fatura ou CNH:</span>
+        <button class="btn btn-p" onclick="criarLead('${m.id}')">➕ Criar lead</button>
+        <button class="btn btn-sec btn-p" onclick="fecharVisor(); abrirLigar()">🔗 Ligar a um lead</button></div>`;
   fecharVisor();
   const v = document.createElement('div'); v.className = 'visor'; v.id = 'visor';
   v.innerHTML = `<div class="visor-topo"><b>${esc(nome)}</b>
@@ -756,17 +758,19 @@ async function desligarLead() {
   if (error) { alert('⚠ ' + error.message); return; }
   await recarregarConversa(c.id);
 }
-async function criarLead() {
+async function criarLead(reabrirMsg) {
   const c = CONVS.find(x => x.id === aberta); if (!c) return;
+  // veio do visor da foto: depois de criar/ligar, reabre a foto já com "Ler fatura"
+  const reabrir = () => { if (typeof reabrirMsg === 'string' && reabrirMsg) abrirVisor(reabrirMsg); };
   const nome = prompt('Nome do lead:', c.nome_contato || ''); if (nome === null) return;
   const tel = telLead(c.telefone);
   // evita lead duplicado: mesmo telefone já cadastrado
   const { data: ja } = await sb.from('leads').select('id, nome').like('telefone', '%' + tel.slice(-8)).limit(1);
-  if (ja && ja.length && confirm(`Já existe o lead "${ja[0].nome || 'Sem nome'}" com esse telefone. Ligar a conversa a ele em vez de criar outro?`)) { await ligarLead(ja[0].id); return; }
+  if (ja && ja.length && confirm(`Já existe o lead "${ja[0].nome || 'Sem nome'}" com esse telefone. Ligar a conversa a ele em vez de criar outro?`)) { await ligarLead(ja[0].id); reabrir(); return; }
   const { data, error } = await sb.from('leads').insert({ nome: nome.trim() || 'Lead ' + telBonito(tel), telefone: tel, origem: 'whatsapp', etapa: 'novo', status: 'novo', responsavel_email: perfil.email }).select('id').single();
   if (error) { alert('⚠ Não foi possível criar o lead: ' + error.message); return; }
   await sb.from('lead_eventos').insert({ lead_id: data.id, texto: 'Lead criado a partir de uma conversa do WhatsApp.' });
-  await ligarLead(data.id);
+  await ligarLead(data.id); reabrir();
 }
 async function recarregarConversa(id) {
   const { data } = await sb.from('whatsapp_conversas').select('*, leads(nome)').eq('id', id).maybeSingle();
