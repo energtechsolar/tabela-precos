@@ -5,7 +5,10 @@ function montarPropostaPDF(d, fotos) {
   const { jsPDF } = window.jspdf;
   const doc = new jsPDF({ orientation:'portrait', unit:'mm', format:'a4' });
   const W = 210, H = 297, X0 = 13, X1 = 197, CW = X1 - X0;
-  const AM = [255,193,7], PR = [17,17,17], PR2 = [31,31,31], CZ = [102,102,102], CZC = [243,243,243], BD = [221,221,221],
+  // cores: Configurações → Proposta (régua de cores); sem configuração = preto e amarelo de sempre
+  const hx = (h, pad) => { const m = /^#?([0-9a-f]{6})$/i.exec(String(h || '').trim()); return m ? [0, 2, 4].map(i => parseInt(m[1].slice(i, i + 2), 16)) : pad; };
+  const _c = typeof PROPOSTA_CFG !== 'undefined' ? PROPOSTA_CFG : {};
+  const AM = hx(_c.cor_destaque, [255,193,7]), PR = hx(_c.cor_escuro, [17,17,17]), PR2 = hx(_c.cor_escuro2, [31,31,31]), CZ = [102,102,102], CZC = [243,243,243], BD = [221,221,221],
         BR = [255,255,255], CL = [204,204,204], AZ = [21,101,192], VD = [46,125,50];
   const cor  = c => doc.setTextColor(c[0], c[1], c[2]);
   const fill = c => doc.setFillColor(c[0], c[1], c[2]);

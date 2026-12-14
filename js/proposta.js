@@ -46,6 +46,8 @@ const PROPOSTA_PADRAO = {
   ecr_kwh: 0.224,               // R$ por kWh compensado (ECR, com impostos — estimativa conservadora)
   autoconsumo_pct: 30,          // % do consumo usado na hora em que gera (não paga Fio B nem ECR)
   minimo_mono_kwh: 30, minimo_bi_kwh: 50, minimo_tri_kwh: 100,
+  // cores da proposta (régua em Configurações → Proposta)
+  cor_escuro: '#111111', cor_escuro2: '#1f1f1f', cor_destaque: '#ffc107',
   fin_ativo: true,
   fin_banco: 'Caixa',
   fin_taxa_mes: 0.99,
@@ -696,6 +698,10 @@ function itensKitPadrao() {
 
 // ── admin: textos da proposta ──
 const CAMPOS_PROPOSTA = [
+  ['cor_paleta', 'Cores da proposta — escolha uma combinação ou ajuste as cores abaixo (vale na hora para "Gerar PDF"; clique em Salvar para manter)', 'paleta'],
+  ['cor_escuro', 'Cor principal (faixas, títulos e caixas escuras)', 'cor'],
+  ['cor_escuro2', 'Cor secundária (fundos escuros e capa)', 'cor'],
+  ['cor_destaque', 'Cor de destaque (amarelo da marca)', 'cor'],
   ['modulos_importado', 'Módulos — kits importados (marcas)', 'input'],
   ['inversor_importado', 'Inversores — kits importados (marcas)', 'input'],
   ['modulos_nacional', 'Módulos — kits nacionais (marcas)', 'input'],

@@ -76,10 +76,36 @@ function renderAdminProposta() {
       <div class="admin-cfg-lbl">${rot}</div>
       ${t === 'check'
         ? `<label style="display:flex;gap:8px;align-items:center;cursor:pointer"><input type="checkbox" id="pcfg-${k}" ${PROPOSTA_CFG[k] ? 'checked' : ''}> Sim</label>`
+        : t === 'paleta'
+        ? `<div style="display:flex;flex-wrap:wrap;gap:8px">${PALETAS_PROPOSTA.map(([nome, c1, c2, c3], i) => `<button type="button" class="admin-input" onclick="usarPaleta(${i})" style="display:flex;align-items:center;gap:8px;cursor:pointer;width:auto;padding:6px 10px"><span style="display:flex;border-radius:6px;overflow:hidden;border:1px solid #444"><i style="width:18px;height:22px;background:${c1}"></i><i style="width:18px;height:22px;background:${c2}"></i><i style="width:12px;height:22px;background:${c3}"></i></span>${nome}</button>`).join('')}</div>`
+        : t === 'cor'
+        ? `<div style="display:flex;gap:8px;align-items:center"><input type="color" id="pcfg-${k}" value="${escHtml(PROPOSTA_CFG[k] || PROPOSTA_PADRAO[k])}" oninput="PROPOSTA_CFG['${k}']=this.value;this.nextElementSibling.textContent=this.value" style="width:56px;height:36px;border:none;background:none;cursor:pointer"><span class="muted">${escHtml(PROPOSTA_CFG[k] || PROPOSTA_PADRAO[k])}</span></div>`
         : t === 'textarea'
         ? `<textarea class="admin-input" id="pcfg-${k}" rows="5" style="width:100%;resize:vertical">${escHtml(PROPOSTA_CFG[k])}</textarea>`
         : `<input class="admin-input" id="pcfg-${k}" type="${t === 'number' ? 'number' : 'text'}" style="width:100%" value="${escHtml(PROPOSTA_CFG[k])}">`}
     </div>`).join('');
+}
+// régua de cores da proposta: [nome, principal, secundária, destaque]
+const PALETAS_PROPOSTA = [
+  ['Preto (atual)', '#111111', '#1f1f1f', '#ffc107'],
+  ['Grafite', '#2b2f33', '#3a3f45', '#ffc107'],
+  ['Grafite claro', '#3d4248', '#4d535a', '#ffc107'],
+  ['Grafite azulado', '#263238', '#37474f', '#ffc107'],
+  ['Azul-marinho', '#0f2238', '#1b3350', '#ffc107'],
+  ['Azul petróleo', '#0e3a43', '#17505b', '#ffc107'],
+  ['Verde floresta', '#16301f', '#234a31', '#ffc107'],
+  ['Vinho', '#3a1420', '#521d2d', '#ffc107'],
+  ['Café', '#2e241d', '#42342a', '#ffc107'],
+  ['Grafite + laranja', '#2b2f33', '#3a3f45', '#ff9800'],
+  ['Preto + dourado', '#111111', '#1f1f1f', '#d4a72c'],
+  ['Marinho + laranja', '#0f2238', '#1b3350', '#ff9800'],
+];
+function usarPaleta(i) {
+  const p = PALETAS_PROPOSTA[i]; if (!p) return;
+  [['cor_escuro', p[1]], ['cor_escuro2', p[2]], ['cor_destaque', p[3]]].forEach(([k, v]) => {
+    PROPOSTA_CFG[k] = v; const el = document.getElementById('pcfg-' + k);
+    if (el) { el.value = v; if (el.nextElementSibling) el.nextElementSibling.textContent = v; }
+  });
 }
 function lerAdminProposta() {
   const novo = { ...PROPOSTA_CFG };
