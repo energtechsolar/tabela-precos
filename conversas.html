@@ -331,6 +331,9 @@ function renderChat(rolar) {
   });
   const caixa = $('msgs'), noFim = caixa ? caixa.scrollHeight - caixa.scrollTop - caixa.clientHeight < 80 : true;
   const rascunho = $('texto') ? $('texto').value : '';
+  // a tela é redesenhada quando chega mensagem ou muda o status (✓✓): guarda onde o cursor estava para não perder o foco
+  const tx0 = $('texto'), focado = !!tx0 && document.activeElement === tx0;
+  const sel = focado ? [tx0.selectionStart, tx0.selectionEnd, tx0.style.height] : null;
   $('chat').innerHTML = `
     <div class="chat-topo">
       <div><button class="btn btn-sec btn-p voltar" onclick="fechar()">←</button>
@@ -363,6 +366,10 @@ function renderChat(rolar) {
       <button class="btn" id="btn-enviar" onclick="enviar()" ${podeLivre ? '' : 'disabled'}>Enviar</button>
     </div>`;
   if (rascunho && $('texto') && !$('texto').disabled) $('texto').value = rascunho;
+  if (focado && $('texto') && !$('texto').disabled) {   // devolve o foco e o cursor no mesmo ponto
+    const t = $('texto'); if (sel[2]) t.style.height = sel[2];
+    t.focus({ preventScroll: true }); try { t.setSelectionRange(sel[0], sel[1]); } catch (_) {}
+  }
   const novo = $('msgs'); if (rolar || noFim) novo.scrollTop = novo.scrollHeight;
   if (painelLigar) montarLigar();
   if (painelAgendar) avisoAgendar();
