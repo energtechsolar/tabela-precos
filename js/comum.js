@@ -102,7 +102,7 @@ async function paraJpeg(f) {
 })();
 
 // barra de menu do topo, igual em todas as telas (js/menu-topo.js)
-(function () { const s = document.createElement('script'); s.src = 'js/menu-topo.js?v=20261128a'; s.async = false; document.body.appendChild(s); })();
+(function () { const s = document.createElement('script'); s.src = 'js/menu-topo.js?v=20261214g'; s.async = false; document.body.appendChild(s); })();
 
 // menu do topo: link "Equipamentos" logo depois de "Estoque" (aparece para quem vê o Estoque: admin, interno e engenharia)
 (function () {
