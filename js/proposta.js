@@ -206,7 +206,7 @@ function coletarDadosProposta() {
     estrutura: valorCampo('prop-estrutura') || 'fibrocimento',
     tarifa: +(tipo === 'importado' ? valorCampo('imp-tarifa') : valorCampo('input-tarifa')) || 0.89,
     taxa: +valorCampo('imp-taxa-conc') || 50,
-    ligacao: valorCampo('prop-ligacao') || 'bifasico', regraConta: regraContaAtual(),
+    ligacao: valorCampo('prop-ligacao') || 'bifasico', regraConta: regraContaAtual(), cosip: valorCampo('prop-cosip') === '' ? 20 : +valorCampo('prop-cosip') || 0,
     conta: +valorCampo('prop-conta') || 0, consumo: +valorCampo('prop-consumo') || 0, meta: +valorCampo('prop-conta-meta') || 0,
     modoValor: (document.querySelector('input[name="modo-valor"]:checked') || {}).value || 'global',
     valorKit: +valorCampo('prop-valor-kit') || 0,
@@ -252,19 +252,22 @@ function contaComSolar2027({ consumo, geracao, tarifa, ligacao, p }) {
 function calcularDadosProposta(e) {
   const { item, calc, tipo, orientacao, estrutura, tarifa, taxa } = e;
   let conta = e.conta || 0, consumo = e.consumo || 0;
-  if (!consumo && conta) consumo = Math.round(conta / tarifa);
-  if (!conta && consumo) conta = consumo * tarifa;
+  // regra 2027: a iluminação pública fica fora do kWh e volta inteira na nova conta (igual ao simulador do site)
+  const r27 = !!(e.regraConta && e.regraConta.ano === '2027' && !item.simples), cosip = r27 ? Math.max(0, +e.cosip || 0) : 0;
+  if (!consumo && conta) consumo = Math.round(Math.max(0, conta - cosip) / tarifa);
+  if (!conta && consumo) conta = consumo * tarifa + cosip;
   const contaHoje = conta, consumoHoje = consumo;
   const meta = e.meta || 0;
   const usaMeta = meta > 0 && meta > conta;
-  if (usaMeta) { consumo = consumo && conta ? Math.round(consumo * meta / conta) : Math.round(meta / tarifa); conta = meta; }
+  if (usaMeta) { consumo = consumo && conta ? Math.round(consumo * meta / conta) : Math.round(Math.max(0, meta - cosip) / tarifa); conta = meta; }
   const geracao  = item.simples ? 0 : Math.round(item.kwp * (e.regiao.fator || fatorRegiao()) * (FATOR_ORIENTACAO[orientacao] || 1));
   const creditos = geracao * tarifa;
   let economia, novaConta, nc = null;
-  if (e.regraConta && e.regraConta.ano === '2027' && !item.simples) {
+  if (r27) {
     // regra 2027: taxa mínima (ou Fio B 75%) + ECR sobre a energia compensada; o autoconsumo na hora não paga nada
     nc = contaComSolar2027({ consumo: consumo || geracao, geracao, tarifa, ligacao: e.ligacao, p: e.regraConta });
-    const base = conta || (consumo || geracao) * tarifa;
+    nc.cosip = cosip; nc.total += cosip;
+    const base = conta || (consumo || geracao) * tarifa + cosip;
     novaConta = conta ? Math.min(conta, nc.total) : null;
     economia = Math.max(0, base - nc.total);
   } else {
@@ -335,7 +338,7 @@ async function reimprimirProposta(id) {
   const d = calcularDadosProposta({
     item: kit, calc, tipo: o.tipo, orientacao: dd.orientacao || 'norte', estrutura: dd.estrutura || 'fibrocimento',
     tarifa: +dd.tarifa || 0.89, taxa: +dd.taxa || 50,
-    ligacao: dd.ligacao || 'bifasico', regraConta: dd.regra_conta ? { ano: dd.regra_conta, ...(dd.regra_param || {}) } : null,
+    ligacao: dd.ligacao || 'bifasico', cosip: dd.cosip != null ? +dd.cosip : 0, regraConta: dd.regra_conta ? { ano: dd.regra_conta, ...(dd.regra_param || {}) } : null,
     conta: +dd.conta_atual || 0, consumo: +dd.consumo_kwh || 0, meta: +dd.conta_meta || 0,
     modoValor: dd.modo_valor, valorKit: +dd.valor_kit || 0,
     itens: Array.isArray(dd.itens) && dd.itens.length ? dd.itens : itensDoKit(kit, o.tipo).split('\n'),
