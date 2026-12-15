@@ -19,7 +19,15 @@ function montarPropostaPDF(d, fotos) {
   const caixa = (x, y, w, h, c, borda) => { fill(c); if (borda) { draw(borda); doc.setLineWidth(0.25); doc.rect(x, y, w, h, 'FD'); } else doc.rect(x, y, w, h, 'F'); };
   // fonte que cabe na largura (nomes longos, valores grandes)
   const caber = (t, larg, tam, min, estilo) => { let s = tam; fonte(s, estilo); while (s > min && doc.getTextWidth(String(t)) > larg) { s -= 0.5; fonte(s, estilo); } return s; };
-  const logo = (x, y, w) => { try { doc.addImage(LOGO_TOPO, 'JPEG', x, y, w, w * 240 / 900); } catch (e) {} };
+  // logo: a da empresa (Configurações → Proposta → Logo, PNG sem fundo) cabe na mesma caixa; sem ela, o desenho antigo
+  const logo = (x, y, w) => {
+    const h = w * 240 / 900, L = fotos && fotos.logo;
+    if (L && L.src && L.w && L.h) {
+      const k = Math.min(w / L.w, h / L.h);
+      try { doc.addImage(L.src, 'PNG', x, y + (h - L.h * k) / 2, L.w * k, L.h * k, 'logo-empresa', 'FAST'); return; } catch (e) {}
+    }
+    try { doc.addImage(LOGO_TOPO, 'JPEG', x, y, w, h); } catch (e) {}
+  };
 
   // ── ícones simples desenhados (o PDF não tem emoji) ──
   const icone = (tipo, cx, cy, s, c) => {

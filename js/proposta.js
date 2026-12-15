@@ -43,7 +43,7 @@ const PROPOSTA_PADRAO = {
   // conta de luz depois do solar — regra 2027 (Lei 15.269/2025: Fio B 75% + ECR, GD II)
   regra_conta: '2027',          // '2027' = Fio B 75% + ECR · 'antiga' = só a taxa mínima
   fiob_kwh: 0.185,              // R$ por kWh compensado (Fio B 75%, com impostos)
-  ecr_kwh: 0.224,               // R$ por kWh compensado (ECR, com impostos — estimativa conservadora)
+  ecr_kwh: 0.186,               // R$ por kWh compensado (ECR 52,4% Celesc 2027; em SC o ICMS já incide na TUSD compensada)
   autoconsumo_pct: 30,          // % do consumo usado na hora em que gera (não paga Fio B nem ECR)
   minimo_mono_kwh: 30, minimo_bi_kwh: 50, minimo_tri_kwh: 100,
   // cores da proposta (régua em Configurações → Proposta)
@@ -119,6 +119,25 @@ const SLOTS_IMAGEM = [
   ['pag3', 'Página 3 — rodapé (opcional)', 184, 52],
   ['pag4', 'Página 4 — rodapé (opcional)', 184, 52],
 ];
+// logo da empresa: "clara" (texto branco, para fundo escuro: proposta) e "escura" (texto escuro, para fundo branco: contrato)
+const LOGOS_PADRAO = { clara: 'logo-energtech.png', escura: 'logo-energtech-escura.png' };
+const SLOTS_LOGO = [['clara', 'Logo para fundo escuro — proposta (PNG sem fundo, texto claro)'], ['escura', 'Logo para fundo claro — contrato (PNG sem fundo, texto escuro)']];
+function urlLogo(t) { return ((PROPOSTA_CFG.logos || {})[t]) || LOGOS_PADRAO[t]; }
+const _cacheLogo = {};
+async function carregarLogoPng(url) {   // { src: dataURL PNG, w, h } — mantém a transparência
+  if (!url) return null;
+  if (_cacheLogo[url]) return _cacheLogo[url];
+  try {
+    const r = await fetch(url, { cache: 'no-cache' }); if (!r.ok) throw new Error('HTTP ' + r.status);
+    const blob = await r.blob();
+    const src = await new Promise((ok, erro) => { const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.onerror = erro; fr.readAsDataURL(blob); });
+    const dim = await new Promise((ok, erro) => { const im = new Image(); im.onload = () => ok({ w: im.naturalWidth, h: im.naturalHeight }); im.onerror = erro; im.src = src; });
+    // o PDF aceita PNG: se veio outro formato, converte
+    let png = src;
+    if (!/^data:image\/png/.test(src)) { const im = new Image(); im.src = src; await im.decode(); const cv = document.createElement('canvas'); cv.width = dim.w; cv.height = dim.h; cv.getContext('2d').drawImage(im, 0, 0); png = cv.toDataURL('image/png'); }
+    return (_cacheLogo[url] = { src: png, ...dim });
+  } catch (e) { console.warn('Logo não carregou:', url, e); return null; }
+}
 let capaDaProposta = null; // foto escolhida pelo vendedor só para esta proposta
 function urlImagem(slot) { const im = PROPOSTA_CFG.imagens || {}; return im[slot] || FOTOS_PROPOSTA[slot] || ''; }
 let ultimoOrcamentoId = null;
@@ -151,6 +170,7 @@ async function fotoRecortada(url, wmm, hmm, larguraPx) {
 // fotos de todas as páginas (capa: a escolhida para esta proposta, a da empresa ou a padrão do site)
 async function fotosDaProposta(capaEscolhida) {
   const fotos = {};
+  fotos.logo = await carregarLogoPng(urlLogo('clara')) || (urlLogo('clara') !== LOGOS_PADRAO.clara ? await carregarLogoPng(LOGOS_PADRAO.clara) : null);
   await Promise.all(SLOTS_IMAGEM.map(async ([slot, , w, h]) => {
     const url = slot === 'capa' && capaEscolhida ? capaEscolhida : urlImagem(slot);
     let img = url ? await fotoRecortada(url, w, h, 1400) : null;
@@ -233,12 +253,12 @@ function coletarDadosProposta() {
 function regraContaAtual() {
   const c = PROPOSTA_CFG;
   if (String(c.regra_conta || '2027') !== '2027') return null;
-  return { ano: '2027', fiob_kwh: +c.fiob_kwh || 0.185, ecr_kwh: +c.ecr_kwh || 0.224, autoconsumo_pct: c.autoconsumo_pct != null && c.autoconsumo_pct !== '' ? +c.autoconsumo_pct : 30,
+  return { ano: '2027', fiob_kwh: +c.fiob_kwh || 0.185, ecr_kwh: +c.ecr_kwh || 0.186, autoconsumo_pct: c.autoconsumo_pct != null && c.autoconsumo_pct !== '' ? +c.autoconsumo_pct : 30,
     minimo: { monofasico: +c.minimo_mono_kwh || 30, bifasico: +c.minimo_bi_kwh || 50, trifasico: +c.minimo_tri_kwh || 100 } };
 }
 // consumo e geração em kWh/mês; tarifa com impostos (R$/kWh)
 function contaComSolar2027({ consumo, geracao, tarifa, ligacao, p }) {
-  p = p || regraContaAtual() || { fiob_kwh: 0.185, ecr_kwh: 0.224, autoconsumo_pct: 30, minimo: { monofasico: 30, bifasico: 50, trifasico: 100 } };
+  p = p || regraContaAtual() || { fiob_kwh: 0.185, ecr_kwh: 0.186, autoconsumo_pct: 30, minimo: { monofasico: 30, bifasico: 50, trifasico: 100 } };
   const C = Math.max(0, +consumo || 0), G = Math.max(0, +geracao || 0), T = +tarifa || 0.89;
   const s = Math.min(100, Math.max(0, +p.autoconsumo_pct || 0)) / 100;
   const auto = Math.min(C * s, G);                  // usado na hora: não passa pela rede
@@ -759,7 +779,54 @@ function renderAdminImagens() {
         <span class="regiao-aviso" id="img-msg-${slot}"></span>
       </div>
     </div>`;
+  }).join('') + SLOTS_LOGO.map(([t, rot]) => {
+    const url = urlLogo(t), propria = !!(PROPOSTA_CFG.logos || {})[t];
+    return `<div class="admin-cfg-item">
+      <div class="admin-cfg-lbl">${rot}</div>
+      <div style="height:90px;background:${t === 'clara' ? (PROPOSTA_CFG.cor_escuro || '#111') : '#fff'};border-radius:6px;margin:6px 0;display:flex;align-items:center;justify-content:center;padding:10px">
+        <img src="${escHtml(url)}" alt="" style="max-width:100%;max-height:100%" onerror="this.replaceWith(document.createTextNode('logo não encontrada'))">
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+        <label class="admin-btn-add" style="margin:0;cursor:pointer">🖼 Trocar logo<input type="file" accept="image/png,image/webp,image/svg+xml,image/*" style="display:none" onchange="enviarLogo('${t}', this)"></label>
+        ${propria ? `<button class="link-mini" onclick="removerLogo('${t}')">↺ Voltar à logo padrão</button>` : ''}
+        <span class="regiao-aviso" id="logo-msg-${t}"></span>
+      </div>
+    </div>`;
   }).join('');
+}
+// logo: guarda em PNG (mantém o fundo transparente), até 1200 px de largura
+async function enviarLogo(t, input) {
+  const arq = input.files && input.files[0]; input.value = '';
+  const msg = document.getElementById('logo-msg-' + t);
+  if (!arq) return;
+  if (!sb) { msg.textContent = 'Sem conexão com o banco.'; return; }
+  try {
+    msg.textContent = '⏳ Enviando…';
+    const blob = await new Promise((ok, erro) => {
+      const img = new Image();
+      img.onload = () => {
+        const esc = Math.min(1, 1200 / img.naturalWidth);
+        const cv = document.createElement('canvas'); cv.width = Math.round(img.naturalWidth * esc); cv.height = Math.round(img.naturalHeight * esc);
+        cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+        cv.toBlob(b => b ? ok(b) : erro(new Error('falha ao converter')), 'image/png');
+        URL.revokeObjectURL(img.src);
+      };
+      img.onerror = () => erro(new Error('arquivo de imagem inválido'));
+      img.src = URL.createObjectURL(arq);
+    });
+    const caminho = 'logo-' + t + '-' + Date.now() + '.png';
+    const { error } = await sb.storage.from('proposta').upload(caminho, blob, { contentType: 'image/png', upsert: false });
+    if (error) throw error;
+    PROPOSTA_CFG.logos = { ...(PROPOSTA_CFG.logos || {}), [t]: sb.storage.from('proposta').getPublicUrl(caminho).data.publicUrl };
+    await salvarConfig();
+    renderAdminImagens();
+    document.getElementById('logo-msg-' + t).textContent = '✅ Logo trocada';
+  } catch (e) { console.error(e); msg.textContent = '⚠ Não foi possível enviar: ' + (e.message || e); }
+}
+async function removerLogo(t) {
+  if (!confirm('Voltar para a logo padrão da Energtech?')) return;
+  const l = { ...(PROPOSTA_CFG.logos || {}) }; delete l[t]; PROPOSTA_CFG.logos = l;
+  await salvarConfig(); renderAdminImagens();
 }
 // reduz a foto no aparelho antes de enviar (máx. 1800 px, JPEG)
 function reduzirImagem(arquivo, maxPx) {

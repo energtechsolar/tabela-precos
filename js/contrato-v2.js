@@ -174,11 +174,19 @@ function montarContratoPDF2(d, p, conc, conta, snap) {
   const pc = (d.parcelado && d.parcelado.ativo) ? d.parcelado : null;
   const tt = (d.testemunhas || []).concat([{}, {}]);
   const novaPag = () => { doc.addPage(); cabecalho(); };
+  const L = window.LOGO_CONTRATO;   // logo da empresa (Configurações → Proposta → Logo para fundo claro)
   const cabecalho = () => {
-    doc.setFillColor(255, 193, 7); doc.circle(M + 4, 14, 4, 'F');
-    doc.setFillColor(17, 17, 17); doc.lines([[2.2,-3.2],[-0.6,2.6],[1.9,0],[-3.5,4],[0.8,-2.9],[-1.9,0]], M + 3.6, 13.8, [1,1], 'F', true);
-    doc.setTextColor(17); doc.setFont('helvetica', 'bold'); doc.setFontSize(11); doc.text('Energtech', M + 10, 13.5);
-    doc.setFont('helvetica', 'normal'); doc.setFontSize(7); doc.setTextColor(120); doc.text('ENGENHARIA SOLAR', M + 10, 17);
+    let feito = false;
+    if (L && L.src && L.w && L.h) {
+      const k = Math.min(9 / L.h, 45 / L.w);
+      try { doc.addImage(L.src, 'PNG', M, 10, L.w * k, L.h * k, 'logo-contrato', 'FAST'); feito = true; } catch (e) {}
+    }
+    if (!feito) {
+      doc.setFillColor(255, 193, 7); doc.circle(M + 4, 14, 4, 'F');
+      doc.setFillColor(17, 17, 17); doc.lines([[2.2,-3.2],[-0.6,2.6],[1.9,0],[-3.5,4],[0.8,-2.9],[-1.9,0]], M + 3.6, 13.8, [1,1], 'F', true);
+      doc.setTextColor(17); doc.setFont('helvetica', 'bold'); doc.setFontSize(11); doc.text('Energtech', M + 10, 13.5);
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(7); doc.setTextColor(120); doc.text('ENGENHARIA SOLAR', M + 10, 17);
+    }
     doc.setDrawColor(255, 193, 7); doc.setLineWidth(0.6); doc.line(M, 21, 210 - M, 21);
     y = 30; doc.setTextColor(17);
   };
@@ -489,3 +497,31 @@ async function abrirModeloContrato() {
   $('contrato-titulo').textContent = '⚙ Modelo do contrato';
   $('ov-contrato').classList.add('visivel');
 }
+
+// ── logo do contrato: a mesma das Configurações da proposta ("Logo para fundo claro"); sem ela, logo-energtech-escura.png ──
+window.LOGO_CONTRATO = null;
+async function carregarLogoContrato() {
+  try {
+    const { data } = await sb.from('config').select('dados').eq('id', 'cfg').maybeSingle();
+    const logos = (data && data.dados && data.dados.proposta && data.dados.proposta.logos) || {};
+    for (const url of [logos.escura, 'logo-energtech-escura.png'].filter(Boolean)) {
+      try {
+        const r = await fetch(url, { cache: 'no-cache' }); if (!r.ok) continue;
+        const blob = await r.blob();
+        const src = await new Promise((ok, erro) => { const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.onerror = erro; fr.readAsDataURL(blob); });
+        const im = new Image(); im.src = src; await im.decode();
+        let png = src;
+        if (!/^data:image\/png/.test(src)) { const cv = document.createElement('canvas'); cv.width = im.naturalWidth; cv.height = im.naturalHeight; cv.getContext('2d').drawImage(im, 0, 0); png = cv.toDataURL('image/png'); }
+        window.LOGO_CONTRATO = { src: png, w: im.naturalWidth, h: im.naturalHeight };
+        return;
+      } catch (_) {}
+    }
+  } catch (_) {}
+}
+if (typeof carregarContratoCfg === 'function') {
+  const _cfgContrato = carregarContratoCfg;
+  carregarContratoCfg = async function () { const r = await _cfgContrato.apply(this, arguments); await carregarLogoContrato(); return r; };
+}
+// contrato aberto antes da configuração carregar: garante a logo antes de gerar ou baixar
+if (typeof gerarContrato === 'function') { const _g = gerarContrato; gerarContrato = async function () { if (!window.LOGO_CONTRATO) await carregarLogoContrato(); return _g.apply(this, arguments); }; }
+if (typeof baixarContrato === 'function') { const _b = baixarContrato; baixarContrato = async function () { if (!window.LOGO_CONTRATO) await carregarLogoContrato(); return _b.apply(this, arguments); }; }
