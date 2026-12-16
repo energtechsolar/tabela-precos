@@ -365,7 +365,7 @@ function renderChat(rolar) {
       <label class="btn-ico" title="Anexar foto, PDF, documento, vídeo ou áudio" style="${podeLivre ? '' : 'opacity:.4;pointer-events:none'}">📎<input type="file" id="arq" style="display:none" onchange="escolherAnexo(this)"></label>
       ${c.lead_id ? `<button class="btn-ico" title="Documentos da ficha do lead (CNH, fatura, fotos...)" onclick="alternarDocs()" ${podeLivre ? '' : 'disabled'}>📂</button>` : ''}
       <button class="btn-ico" title="Mensagens rápidas (ou digite / na mensagem)" onclick="alternarRapidas()" ${podeLivre ? '' : 'disabled'}>⚡</button>
-      ${gravacao ? `<div class="gravando"><span class="ponto"></span><span id="grav-tempo">${tempoGrav()}</span><span class="muted" style="font-weight:400">gravando áudio…</span></div>
+      ${gravacao ? `<div class="gravando"><span class="ponto"></span><span id="grav-tempo">${tempoGrav()}</span><span class="muted" style="font-weight:400">gravando…</span><span style="flex:1;height:6px;background:#333;border-radius:3px;overflow:hidden"><i id="grav-nivel" style="display:block;height:100%;width:0;background:#22c55e;transition:width .1s"></i></span></div>
       <button class="btn-ico" title="Cancelar a gravação" onclick="pararGravacao(false)">✕</button>
       <button class="btn" onclick="pararGravacao(true)">⏹ Parar</button>` : `<textarea class="input" id="texto" rows="1" placeholder="${podeLivre ? 'Escreva uma mensagem… (/ = rápidas · Enter envia · cole ou arraste arquivos)' : 'Conversa livre fechada (mais de 24 h)'}" ${podeLivre ? '' : 'disabled'}
         oninput="this.style.height='auto';this.style.height=Math.min(this.scrollHeight,140)+'px';digitou(this)" onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();enviar()}"></textarea>
@@ -500,18 +500,28 @@ async function gravarAudio() {
   const tipo = ['audio/webm;codecs=opus', 'audio/ogg;codecs=opus', 'audio/mp4'].find(t => MediaRecorder.isTypeSupported(t));
   if (!tipo) { alert('Este navegador não grava áudio em um formato que o WhatsApp aceita.'); return; }
   let stream;
-  try { stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } }); }
+  try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }   // sem restrições: alguns aparelhos gravam mudo com elas
   catch (e) { alert('Não consegui usar o microfone: libere a permissão do microfone para este site e tente de novo.'); return; }
-  const rec = new MediaRecorder(stream, { mimeType: tipo, audioBitsPerSecond: 32000 });
+  const rec = new MediaRecorder(stream, { mimeType: tipo });
+  // medidor de volume: mostra na hora se o microfone está captando
+  let ctxA = null, analisador = null;
+  try { ctxA = new (window.AudioContext || window.webkitAudioContext)(); analisador = ctxA.createAnalyser(); analisador.fftSize = 512; ctxA.createMediaStreamSource(stream).connect(analisador); } catch (_) {}
   const partes = [];
   rec.ondataavailable = e => { if (e.data && e.data.size) partes.push(e.data); };
-  gravacao = { rec, stream, partes, tipo, inicio: Date.now(), enviar: false };
+  gravacao = { rec, stream, partes, tipo, inicio: Date.now(), enviar: false, ctxA, analisador, pico: 0 };
   gravacao.relogio = setInterval(() => {
     const el = $('grav-tempo'); if (el) el.textContent = tempoGrav();
+    if (gravacao && gravacao.analisador) {
+      const d = new Uint8Array(gravacao.analisador.fftSize); gravacao.analisador.getByteTimeDomainData(d);
+      let m = 0; d.forEach(v => { m = Math.max(m, Math.abs(v - 128)); });
+      gravacao.pico = Math.max(gravacao.pico, m);
+      const bar = $('grav-nivel'); if (bar) bar.style.width = Math.min(100, m * 1.6) + '%';
+    }
     if (gravacao && Date.now() - gravacao.inicio > 15 * 60 * 1000) pararGravacao(true);   // limite de 15 min (16 MB do WhatsApp)
-  }, 500);
+  }, 120);
   rec.onstop = async () => {
-    const g = gravacao; gravacao = null; clearInterval(g.relogio); g.stream.getTracks().forEach(t => t.stop());
+    const g = gravacao; gravacao = null; clearInterval(g.relogio); g.stream.getTracks().forEach(t => t.stop()); try { g.ctxA && g.ctxA.close(); } catch (_) {}
+    if (g.enviar && g.analisador && g.pico < 3) alert('⚠ O microfone não captou som nesta gravação (veio mudo). Confira se o microfone certo está selecionado e liberado para este site e grave de novo.');
     if (!g.enviar || !g.partes.length) { renderChat(false); return; }
     try {
       let blob = new Blob(g.partes, { type: g.tipo.split(';')[0] }), mime = 'audio/ogg', ext = 'ogg';
