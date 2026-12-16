@@ -114,6 +114,10 @@
     .app.aberta .lista { display:none; } .app:not(.aberta) .chat { display:none; }
     .voltar { display:inline-block; } .bolha { max-width:88%; } .header-title { text-align:left; }
   }
+.gravando { display:flex; align-items:center; gap:10px; flex:1; padding:0 12px; height:42px; border:1px solid #dc2626; border-radius:8px; background:rgba(220,38,38,.08); font-weight:700; }
+.gravando .ponto { width:10px; height:10px; border-radius:50%; background:#dc2626; animation:piscar 1s infinite; }
+@keyframes piscar { 50% { opacity:.2; } }
+.anexo-chip audio { height:34px; max-width:240px; }
 body.arrastando::after { content:'📎 Solte aqui para anexar na conversa'; position:fixed; inset:12px; border:3px dashed var(--amarelo,#FFC107); border-radius:16px; background:rgba(0,0,0,.6); color:#fff; font:700 22px Barlow,sans-serif; display:flex; align-items:center; justify-content:center; z-index:999; pointer-events:none; }
 </style>
 </head>
@@ -355,16 +359,19 @@ function renderChat(rolar) {
     ${podeLivre && painelAgendar ? `<div class="agendar" id="agendar">${htmlAgendar(c)}</div>` : ''}
     ${podeLivre && painelRapidas ? `<div class="rapidas" id="rapidas">${htmlRapidas()}</div>` : ''}
     ${podeLivre && painelDocs ? `<div class="rapidas" id="docs-lead">${htmlDocs()}</div>` : ''}
-    ${podeLivre && anexo ? `<div class="anexo-chip">${anexo.previa ? `<img src="${anexo.previa}" alt="">` : '<span style="font-size:22px">📄</span>'}<span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"><b>${esc(anexo.nome)}</b> <span class="muted">${anexo.arquivo ? tamTxt(anexo.arquivo.size) : 'da ficha do lead'}${anexo.aviso ? ' · ' + esc(anexo.aviso) : ''}</span><br><span class="muted">O texto abaixo vai como legenda (opcional).</span></span><button class="btn btn-sec btn-p" onclick="tirarAnexo()">✕</button></div>` : ''}
+    ${podeLivre && anexo ? `<div class="anexo-chip">${anexo.previa ? `<img src="${anexo.previa}" alt="">` : anexo.ouvir ? `<audio controls src="${anexo.ouvir}"></audio>` : '<span style="font-size:22px">📄</span>'}<span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"><b>${esc(anexo.nome)}</b> <span class="muted">${anexo.arquivo ? tamTxt(anexo.arquivo.size) : 'da ficha do lead'}${anexo.aviso ? ' · ' + esc(anexo.aviso) : ''}</span><br><span class="muted">${anexo.ouvir ? 'Ouça antes de enviar. Áudio não leva legenda: o texto vai em seguida.' : 'O texto abaixo vai como legenda (opcional).'}</span></span><button class="btn btn-sec btn-p" onclick="tirarAnexo()">✕</button></div>` : ''}
     ${podeLivre && respondendo ? `<div class="resp-chip"><div class="citacao" style="flex:1;margin:0"><b>Respondendo ${respondendo.direcao === 'entrada' ? esc(nomeConv(c)) : 'a você'}</b>${esc(previaMsg(respondendo))}</div><button class="btn btn-sec btn-p" onclick="respondendo=null;renderChat(false)">✕</button></div>` : ''}
     <div class="envio">
       <label class="btn-ico" title="Anexar foto, PDF, documento, vídeo ou áudio" style="${podeLivre ? '' : 'opacity:.4;pointer-events:none'}">📎<input type="file" id="arq" style="display:none" onchange="escolherAnexo(this)"></label>
       ${c.lead_id ? `<button class="btn-ico" title="Documentos da ficha do lead (CNH, fatura, fotos...)" onclick="alternarDocs()" ${podeLivre ? '' : 'disabled'}>📂</button>` : ''}
       <button class="btn-ico" title="Mensagens rápidas (ou digite / na mensagem)" onclick="alternarRapidas()" ${podeLivre ? '' : 'disabled'}>⚡</button>
-      <textarea class="input" id="texto" rows="1" placeholder="${podeLivre ? 'Escreva uma mensagem… (/ = rápidas · Enter envia · cole ou arraste arquivos)' : 'Conversa livre fechada (mais de 24 h)'}" ${podeLivre ? '' : 'disabled'}
+      ${gravacao ? `<div class="gravando"><span class="ponto"></span><span id="grav-tempo">${tempoGrav()}</span><span class="muted" style="font-weight:400">gravando áudio…</span></div>
+      <button class="btn-ico" title="Cancelar a gravação" onclick="pararGravacao(false)">✕</button>
+      <button class="btn" onclick="pararGravacao(true)">⏹ Parar</button>` : `<textarea class="input" id="texto" rows="1" placeholder="${podeLivre ? 'Escreva uma mensagem… (/ = rápidas · Enter envia · cole ou arraste arquivos)' : 'Conversa livre fechada (mais de 24 h)'}" ${podeLivre ? '' : 'disabled'}
         oninput="this.style.height='auto';this.style.height=Math.min(this.scrollHeight,140)+'px';digitou(this)" onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();enviar()}"></textarea>
       <button class="btn-ico" title="Agendar esta mensagem para outro dia e hora" onclick="alternarAgendar()" ${podeLivre ? '' : 'disabled'}>⏰</button>
-      <button class="btn" id="btn-enviar" onclick="enviar()" ${podeLivre ? '' : 'disabled'}>Enviar</button>
+      <button class="btn-ico" title="Gravar áudio" onclick="gravarAudio()" ${podeLivre && !anexo ? '' : 'disabled'}>🎤</button>
+      <button class="btn" id="btn-enviar" onclick="enviar()" ${podeLivre ? '' : 'disabled'}>Enviar</button>`}
     </div>`;
   if (rascunho && $('texto') && !$('texto').disabled) $('texto').value = rascunho;
   if (focado && $('texto') && !$('texto').disabled) {   // devolve o foco e o cursor no mesmo ponto
@@ -416,13 +423,16 @@ async function naoLida() {
 async function enviar() {
   const c = CONVS.find(x => x.id === aberta), campo = $('texto'), btn = $('btn-enviar');
   if (!c || !campo) return;
-  const texto = campo.value.trim(), arq = anexo; if (!texto && !arq) return;
+  let texto = campo.value.trim(); const arq = anexo; if (!texto && !arq) return;
+  // áudio não leva legenda no WhatsApp: vai o áudio agora e o texto fica no campo para enviar em seguida
+  let textoDepois = '';
+  if (arq && /^audio\//.test(arq.mime || '') && texto) { textoDepois = texto; texto = ''; }
   const resp0 = respondendo; respondendo = null;
   if (texto.length > 4096) { alert('Mensagem muito longa (máximo 4.096 caracteres).'); return; }
   btn.disabled = true; campo.disabled = true;
   // mostra na hora (fica "🕓" até a função confirmar)
   const temp = { contexto: resp0 && resp0.id_externo ? { id: resp0.id_externo } : null, id: 'tmp' + Date.now(), direcao: 'saida', tipo: arq ? 'documento' : 'texto', texto: arq ? '⏳ enviando ' + arq.nome + (texto ? ' — ' + texto : '') : texto, status: 'pendente', autor: perfil.email, criado_em: new Date().toISOString() };
-  MSGS.push(temp); campo.value = ''; anexo = null; painelRapidas = false; painelDocs = false; renderChat(true);
+  MSGS.push(temp); campo.value = textoDepois; anexo = null; painelRapidas = false; painelDocs = false; renderChat(true);
   let resp = null, erro = null;
   try {
     const corpo = { conversa_id: c.id, texto };
@@ -480,6 +490,117 @@ async function anexarArquivo(f) {
   renderChat(true);
   if ($('texto')) $('texto').focus();
 }
+// ── gravar áudio (🎤): Chrome grava WebM/Opus e convertemos para Ogg/Opus (mensagem de voz do WhatsApp);
+// Firefox já grava Ogg; Safari/iPhone grava MP4/AAC (o WhatsApp aceita como áudio) ──
+let gravacao = null;
+const tempoGrav = () => { const s = gravacao ? Math.floor((Date.now() - gravacao.inicio) / 1000) : 0; return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+async function gravarAudio() {
+  if (gravacao || !podeAnexarAgora()) return;
+  if (!navigator.mediaDevices || !window.MediaRecorder) { alert('Este navegador não grava áudio. Use o Chrome ou o app no celular atualizado.'); return; }
+  const tipo = ['audio/webm;codecs=opus', 'audio/ogg;codecs=opus', 'audio/mp4'].find(t => MediaRecorder.isTypeSupported(t));
+  if (!tipo) { alert('Este navegador não grava áudio em um formato que o WhatsApp aceita.'); return; }
+  let stream;
+  try { stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } }); }
+  catch (e) { alert('Não consegui usar o microfone: libere a permissão do microfone para este site e tente de novo.'); return; }
+  const rec = new MediaRecorder(stream, { mimeType: tipo, audioBitsPerSecond: 32000 });
+  const partes = [];
+  rec.ondataavailable = e => { if (e.data && e.data.size) partes.push(e.data); };
+  gravacao = { rec, stream, partes, tipo, inicio: Date.now(), enviar: false };
+  gravacao.relogio = setInterval(() => {
+    const el = $('grav-tempo'); if (el) el.textContent = tempoGrav();
+    if (gravacao && Date.now() - gravacao.inicio > 15 * 60 * 1000) pararGravacao(true);   // limite de 15 min (16 MB do WhatsApp)
+  }, 500);
+  rec.onstop = async () => {
+    const g = gravacao; gravacao = null; clearInterval(g.relogio); g.stream.getTracks().forEach(t => t.stop());
+    if (!g.enviar || !g.partes.length) { renderChat(false); return; }
+    try {
+      let blob = new Blob(g.partes, { type: g.tipo.split(';')[0] }), mime = 'audio/ogg', ext = 'ogg';
+      if (/webm/.test(g.tipo)) blob = webmOpusParaOgg(await blob.arrayBuffer());
+      else if (/mp4/.test(g.tipo)) { mime = 'audio/mp4'; ext = 'm4a'; }
+      const nome = 'audio-' + new Date().toISOString().slice(0, 19).replace(/[-:T]/g, '') + '.' + ext;
+      const arquivo = new File([blob], nome, { type: mime });
+      if (arquivo.size > 16 * 1048576) { alert('Áudio grande demais (o WhatsApp aceita até 16 MB).'); renderChat(false); return; }
+      anexo = { arquivo, mime, nome, aviso: tempoDe(g.inicio), previa: '', ouvir: URL.createObjectURL(arquivo) };
+    } catch (e) { alert('Não foi possível preparar o áudio: ' + (e.message || e)); }
+    renderChat(true);
+  };
+  rec.start(250);
+  renderChat(false);
+}
+function tempoDe(ini) { const s = Math.round((Date.now() - ini) / 1000); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
+function pararGravacao(usar) { if (!gravacao) return; gravacao.enviar = !!usar; try { gravacao.rec.stop(); } catch (_) { gravacao = null; renderChat(false); } }
+// WebM/Opus (gravação do Chrome) → Ogg/Opus (o WhatsApp aceita como mensagem de voz). Sem recodificar: só troca a "embalagem".
+function webmOpusParaOgg(buf) {
+  const u = new Uint8Array(buf);
+  let p = 0, opusHead = null;
+  const pacotes = [];
+  const vint = (keep) => {   // número de tamanho variável do EBML
+    const b = u[p]; let n = 1, m = 0x80;
+    while (n <= 8 && !(b & m)) { n++; m >>= 1; }
+    if (n > 8) throw new Error('webm inválido');
+    let v = keep ? b : (b & (m - 1));
+    let desconhecido = (b & (m - 1)) === m - 1;
+    for (let i = 1; i < n; i++) { v = v * 256 + u[p + i]; if (u[p + i] !== 0xff) desconhecido = false; }
+    p += n; return { v, n, desconhecido };
+  };
+  const CONTEINERES = new Set([0x18538067, 0x1F43B675, 0x1654AE6B, 0xAE, 0xA0]);   // Segment, Cluster, Tracks, TrackEntry, BlockGroup
+  while (p < u.length - 2) {
+    const id = vint(true).v, tam = vint(false), ini = p;
+    if (CONTEINERES.has(id)) continue;                   // entra no contêiner
+    const fim = tam.desconhecido ? u.length : ini + tam.v;
+    if (id === 0x63A2) opusHead = u.slice(ini, fim);     // CodecPrivate = OpusHead
+    else if (id === 0xA3 || id === 0xA1) {               // SimpleBlock / Block
+      p = ini; vint(false); p += 3;                      // trilha, tempo (2), flags
+      if (p < fim) pacotes.push(u.slice(p, fim));
+    }
+    p = fim;
+  }
+  if (!pacotes.length) throw new Error('gravação vazia');
+  if (!opusHead) {   // cabeçalho padrão: 1 canal, 48 kHz
+    opusHead = new Uint8Array([79,112,117,115,72,101,97,100, 1, 1, 0x38,0x01, 0x80,0xBB,0,0, 0,0, 0]);
+  }
+  // duração de um pacote Opus (em amostras de 48 kHz), pelo byte TOC
+  const amostras = pk => {
+    const toc = pk[0], cfg = toc >> 3;
+    const fr = cfg < 12 ? [480, 960, 1920, 2880][cfg & 3] : cfg < 16 ? [480, 960][cfg & 1] : [120, 240, 480, 960][cfg & 3];
+    const c = toc & 3, n = c === 0 ? 1 : c === 3 ? (pk[1] & 0x3f) : 2;
+    return fr * n;
+  };
+  // CRC do Ogg
+  const T = new Uint32Array(256);
+  for (let i = 0; i < 256; i++) { let r = i << 24; for (let j = 0; j < 8; j++) r = (r & 0x80000000) ? ((r << 1) ^ 0x04c11db7) : (r << 1); T[i] = r >>> 0; }
+  const crc = d => { let c = 0; for (let i = 0; i < d.length; i++) c = ((c << 8) ^ T[((c >>> 24) ^ d[i]) & 0xff]) >>> 0; return c; };
+  const serie = (Math.random() * 0xffffffff) >>> 0;
+  let seq = 0;
+  const paginas = [];
+  const pagina = (dados, granulo, tipo) => {   // dados: lista de pacotes (cada um < 255*255)
+    const seg = [];
+    dados.forEach(d => { let r = d.length; while (r >= 255) { seg.push(255); r -= 255; } seg.push(r); });
+    const corpo = dados.reduce((t, d) => t + d.length, 0);
+    const h = new Uint8Array(27 + seg.length + corpo), dv = new DataView(h.buffer);
+    h.set([79, 103, 103, 83], 0); h[4] = 0; h[5] = tipo;
+    dv.setUint32(6, granulo % 0x100000000, true); dv.setUint32(10, Math.floor(granulo / 0x100000000), true);
+    dv.setUint32(14, serie, true); dv.setUint32(18, seq++, true); h[26] = seg.length; h.set(seg, 27);
+    let o = 27 + seg.length; dados.forEach(d => { h.set(d, o); o += d.length; });
+    dv.setUint32(22, crc(h), true);
+    paginas.push(h);
+  };
+  const enc = new TextEncoder().encode('Energtech CRM');
+  const tags = new Uint8Array(8 + 4 + enc.length + 4);
+  tags.set(new TextEncoder().encode('OpusTags')); new DataView(tags.buffer).setUint32(8, enc.length, true); tags.set(enc, 12);
+  pagina([opusHead], 0, 2);
+  pagina([tags], 0, 0);
+  const preSkip = opusHead[10] | (opusHead[11] << 8);
+  let g = 0, lote = [], segs = 0;
+  pacotes.forEach((pk, i) => {
+    const s = Math.ceil((pk.length + 1) / 255);
+    if (lote.length && (segs + s > 255 || lote.length >= 50)) { pagina(lote, g, 0); lote = []; segs = 0; }
+    lote.push(pk); segs += s; g += amostras(pk);
+    if (i === pacotes.length - 1) pagina(lote, g, 4);
+  });
+  return new Blob(paginas, { type: 'audio/ogg' });
+}
+
 // colar ou arrastar: só com uma conversa aberta e a conversa livre (24 h) aberta
 const podeAnexarAgora = () => !!aberta && !!$('texto') && !$('texto').disabled;
 function arquivosDe(dt) {
@@ -513,7 +634,7 @@ document.addEventListener('drop', ev => {
   if (fs.length > 1) alert('Vai 1 arquivo por mensagem: anexei o primeiro. Envie e arraste o próximo.');
   anexarArquivo(fs[0]);
 });
-function tirarAnexo(semRender) { if (anexo && anexo.previa) URL.revokeObjectURL(anexo.previa); anexo = null; if (!semRender) renderChat(false); }
+function tirarAnexo(semRender) { if (anexo && anexo.previa) URL.revokeObjectURL(anexo.previa); if (anexo && anexo.ouvir) URL.revokeObjectURL(anexo.ouvir); anexo = null; if (!semRender) renderChat(false); }
 
 // ── mensagens rápidas (textos prontos da empresa; {nome} = primeiro nome do cliente) ──
 async function carregarRespostas() {
