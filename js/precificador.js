@@ -286,8 +286,23 @@ function atualizarDashImp() {
   const c = calcLinha(item, adicional, descPct);
 
   const contaAtual = +document.getElementById('imp-conta-atual').value || 400;
-  const taxaConc   = +document.getElementById('imp-taxa-conc').value || 50;
   const tarifa     = +document.getElementById('imp-tarifa').value || 0.89;
+  // conta com solar pelas mesmas regras da proposta (2027: mínimo ou Fio B 75% + ECR + iluminação pública)
+  let taxaConc = +document.getElementById('imp-taxa-conc').value || 50;
+  const r27 = typeof regraContaAtual === 'function' ? regraContaAtual() : null;
+  if (r27 && typeof contaComSolar2027 === 'function') {
+    const selL = document.getElementById('imp-ligacao'), propL = document.getElementById('prop-ligacao');
+    if (selL && propL && propL.value && selL.value !== propL.value && document.activeElement !== selL) selL.value = propL.value;
+    const lig = (selL && selL.value) || 'bifasico';
+    const cosEl = document.getElementById('prop-cosip'), cosip = cosEl && cosEl.value !== '' ? Math.max(0, +cosEl.value || 0) : 20;
+    const consumo = Math.max(0, contaAtual - cosip) / tarifa;
+    const nc = contaComSolar2027({ consumo, geracao: geracaoKit(item), tarifa, ligacao: lig, p: r27 });
+    taxaConc = Math.round(nc.total + cosip);
+    const inp = document.getElementById('imp-taxa-conc'); if (inp) inp.value = taxaConc;
+    const det = document.getElementById('imp-taxa-det');
+    if (det) det.textContent = (nc.usaMinimo ? 'taxa mínima ' + fmt(nc.minimo) : 'Fio B ' + fmt(nc.fioB)) + ' + ECR ' + fmt(nc.ecr)
+      + (nc.falta > 0.5 ? ' + falta ' + fmt(nc.falta) : '') + ' + ilum. pública ' + fmt(cosip);
+  }
 
   // Saldo após entrada, pago em N parcelas (condição escolhida na régua)
   const saldo = Math.max(0, valorCheioDe(item, c) - item.entrada);
@@ -298,12 +313,12 @@ function atualizarDashImp() {
   const custoExtra = totalMes - contaAtual;
 
   // Fase 2
-  const creditosReais = geracaoKit(item) * tarifa;
-  const ecoLiquida    = creditosReais - taxaConc;
+  const creditosReais = contaAtual;   // mostrado como "conta de luz hoje"
+  const ecoLiquida    = Math.max(0, contaAtual - taxaConc);
 
   // Custo real do investimento
   const custoReal = item.entrada + (parcela10 * N) + (taxaConc * N) - (contaAtual * N);
-  const paybackMeses = custoReal > 0 ? Math.ceil(custoReal / ecoLiquida) : 0;
+  const paybackMeses = custoReal > 0 && ecoLiquida > 0 ? Math.ceil(custoReal / ecoLiquida) : 0;
   const paybackAnos  = (paybackMeses / 12).toFixed(1);
 
   document.getElementById('dash-imp-nome-sistema').textContent =

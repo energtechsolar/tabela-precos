@@ -63,7 +63,10 @@ function sugerirKit() {
   const tipo = abaAtual || 'importado';
   const lista = tipo === 'importado' ? IMPORTADO : NACIONAL;
   const tarifa = +(tipo === 'importado' ? valorCampo('imp-tarifa') : valorCampo('input-tarifa')) || 0.89;
-  const taxa = +valorCampo('imp-taxa-conc') || 50;
+  // parte da conta que não é energia: regra 2027 = só a iluminação pública (o kit cobre todo o consumo); regra antiga = taxa fixa
+  const taxa = typeof regraContaAtual === 'function' && regraContaAtual()
+    ? (valorCampo('prop-cosip') === '' ? 20 : Math.max(0, +valorCampo('prop-cosip') || 0))
+    : (+valorCampo('imp-taxa-conc') || 50);
   const conta = +valorCampo('campo-conta') || 0, meta = +valorCampo('campo-meta') || 0;
   let consumo = +valorCampo('campo-consumo') || 0;
   const base = Math.max(conta, meta);
