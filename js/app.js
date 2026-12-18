@@ -646,6 +646,16 @@ async function salvarOrcamentoAgora() {
   ultimoOrcamentoId = data.id;
   _ultimoSalvoOrc = { chave: chaveOrc, em: Date.now(), id: data.id };
   statusProposta(`✅ Orçamento nº ${data.id} salvo — ${fmt(registro.valor_final)}` + avisoExtra, avisoExtra ? 'aviso' : 'ok');
+  linkFichaCliente(registro.lead_id);
+}
+// atalho para a ficha do cliente no CRM (só para quem tem acesso ao CRM: admin e vendas internas)
+function linkFichaCliente(leadId) {
+  const st = document.getElementById('proposta-status');
+  if (!st || !leadId || !perfil || !(perfil.admin || perfil.papel === 'interno')) return;
+  const a = document.createElement('a');
+  a.href = 'crm.html?lead=' + leadId; a.textContent = '📋 Abrir a ficha do cliente';
+  a.style.cssText = 'display:inline-block;margin-left:10px;padding:6px 14px;border-radius:8px;background:#60a5fa;color:#0b0b0b;font-weight:700;text-decoration:none';
+  st.appendChild(a);
 }
 
 // ── REVISAR UMA PROPOSTA (CRM → index.html?revisar=Nº) ──────────────────────
