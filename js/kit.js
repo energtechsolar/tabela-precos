@@ -16,6 +16,53 @@ const listaMarcas = k => String(PROPOSTA_CFG[k] || PROPOSTA_PADRAO[k] || '').spl
 const numBR = v => { const s = String(v ?? '').trim(); return s ? +s.replace(/\./g, '').replace(',', '.') : NaN; };
 const numBRDec = v => +String(v ?? '').trim().replace(',', '.');
 
+// ── equipamentos cadastrados pelo datasheet (tela Equipamentos): escolhe o modelo e a potência vem junto ──
+let _equipCache = null;
+async function carregarEquipamentos() {
+  if (_equipCache) return _equipCache;
+  if (typeof sb === 'undefined' || !sb) return [];
+  try {
+    const { data, error } = await sb.from('equipamentos').select('id, tipo, fabricante, modelo, dados').eq('ativo', true).order('fabricante').order('modelo');
+    if (error) throw error;
+    _equipCache = data || [];
+  } catch (e) { console.warn('equipamentos', e); return []; }
+  return _equipCache;
+}
+// "Solis - Ginlong Technologies Co., Ltd." → "Solis" · "MINASOL LTDA" → "MINASOL"
+const marcaCurta = f => String(f || '').split(' - ')[0].replace(/[,\s]+(LTDA|LTD|S\.?A\.?|CO\.?|INC\.?|EIRELI|ME)\b.*$/i, '').trim();
+const potEquip = e => e.tipo === 'modulo' ? +(e.dados || {}).pmax_w || 0 : (+(e.dados || {}).potencia_ca_w || 0) / 1000;
+const semRepetir = (m, mo) => m && mo && String(mo).toUpperCase().startsWith(String(m).toUpperCase()) ? mo : [m, mo].filter(Boolean).join(' ');   // "SOFAR" + "SOFAR 5KTLM-G3"
+const rotuloEquip = e => semRepetir(marcaCurta(e.fabricante), e.modelo) + ' — ' + (e.tipo === 'modulo' ? potEquip(e) + ' W' : String(+potEquip(e).toFixed(2)).replace('.', ',') + ' kW')
+  + (e.tipo === 'inversor' && (e.dados || {}).tipo_inversor === 'hibrido' ? ' (híbrido)' : '');
+const acharEquip = (tipo, txt) => (_equipCache || []).find(e => e.tipo === tipo && rotuloEquip(e) === String(txt || '').trim());
+async function preencherListasEquip() {
+  const lista = await carregarEquipamentos();
+  const op = tipo => lista.filter(e => e.tipo === tipo).map(e => `<option value="${escHtml(rotuloEquip(e))}">`).join('');
+  const dm = document.getElementById('lista-equip-mod'), di = document.getElementById('lista-equip-inv');
+  if (dm) dm.innerHTML = op('modulo');
+  if (di) di.innerHTML = op('inversor');
+  const aviso = document.getElementById('kp-equip-aviso');
+  if (aviso) aviso.textContent = lista.length ? `📚 ${lista.filter(e => e.tipo === 'modulo').length} módulo(s) e ${lista.filter(e => e.tipo === 'inversor').length} inversor(es) cadastrados pelo datasheet: digite para buscar. Se o modelo não estiver na lista, digite o modelo e preencha o resto à mão.` : '';
+}
+// escolheu um modelo da lista: preenche potência e fabricante; o modelo fica só com o nome
+function escolheuModulo(inp) {
+  const e = acharEquip('modulo', inp.value); if (!e) { kitMudou(); return; }
+  inp.value = e.modelo;
+  document.getElementById('kp-mod-w').value = Math.round(potEquip(e));
+  document.getElementById('kp-mod-marca').value = marcaCurta(e.fabricante);
+  kitMudou();
+}
+function escolheuInversor(inp) {
+  const e = acharEquip('inversor', inp.value); if (!e) { kitMudou(); return; }
+  const linha = inp.closest('.kp-inv');
+  inp.value = e.modelo;
+  linha.querySelector('.kp-inv-kw').value = String(+potEquip(e).toFixed(2)).replace('.', ',');
+  linha.querySelector('.kp-inv-marca').value = marcaCurta(e.fabricante);
+  const tipo = document.getElementById('kp-tipo');
+  if (tipo && (e.dados || {}).tipo_inversor === 'hibrido' && tipo.value === 'ongrid') tipo.value = 'hibrido';
+  kitMudou();
+}
+
 function removerKitsPersonalizados() {
   [IMPORTADO, NACIONAL].forEach(l => { for (let i = l.length - 1; i >= 0; i--) if (l[i] && l[i].personalizado) l.splice(i, 1); });
   Object.keys(typeof custos === 'object' ? custos : {}).forEach(uid => { if (String(uid).startsWith('kp-')) delete custos[uid]; });
@@ -34,12 +81,15 @@ function abrirKitPersonalizado(base) {
   const invs = (k.inv_lista && k.inv_lista.length) ? k.inv_lista : [{ qtd: 1, kw: '', marca: '' }];
   document.getElementById('kit-corpo').innerHTML = `
     ${dl('lista-marcas-mod', listaMarcas('marcas_modulos'))}${dl('lista-marcas-inv', listaMarcas('marcas_inversores'))}
+    <datalist id="lista-equip-mod"></datalist><datalist id="lista-equip-inv"></datalist>
     <div class="kp-grade">
       <div class="kp-campo kp-largo"><label>Tipo de sistema</label>
         <select id="kp-tipo" class="admin-input" onchange="kitMudou()">${Object.entries(TIPOS_SISTEMA).map(([v, t]) => `<option value="${v}" ${v === (k.tipo_sistema || 'ongrid') ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
       <div class="kp-largo regiao-aviso" style="margin:0">Módulos e inversores são opcionais. Para orçamento só de placas, só de inversor ou de serviço, preencha só o que tiver e escreva os itens no fim. Sem módulos <b>e</b> inversor, a proposta sai como <b>orçamento simples</b> (sem geração, economia e retorno).</div>
       <div class="kp-campo kp-largo"><label>Nome do orçamento (opcional)</label><input id="kp-nome" class="admin-input" value="${escHtml(k.nome_livre || '')}" placeholder="Ex.: Inversor 10 kW, Limpeza de módulos, Ampliação 8 módulos" oninput="kitMudou()"></div>
+      <div class="kp-largo regiao-aviso" id="kp-equip-aviso" style="margin:0"></div>
       <div class="kp-titulo kp-largo">Módulos</div>
+      <div class="kp-campo kp-largo"><label>Modelo (busca nos equipamentos cadastrados)</label><input id="kp-mod-modelo" class="admin-input" list="lista-equip-mod" value="${escHtml(k.modelo_mod || '')}" placeholder="Digite a marca ou o modelo · ex.: MS-B-610" oninput="escolheuModulo(this)" autocomplete="off"></div>
       <div class="kp-campo"><label>Quantidade</label><input id="kp-mod-qtd" class="admin-input" type="number" min="1" value="${k.mod || ''}" placeholder="240" oninput="kitMudou()"></div>
       <div class="kp-campo"><label>Potência de cada (W)</label><input id="kp-mod-w" class="admin-input" type="number" min="1" value="${k.potW || ''}" placeholder="620" oninput="kitMudou()"></div>
       <div class="kp-campo kp-largo"><label>Fabricante</label><input id="kp-mod-marca" class="admin-input" list="lista-marcas-mod" value="${escHtml(k.marca_mod || '')}" placeholder="Escolha ou digite" oninput="kitMudou()"></div>
@@ -76,13 +126,15 @@ function abrirKitPersonalizado(base) {
   if (k.itens) document.getElementById('kp-itens').dataset.editado = '1';
   document.getElementById('kit-overlay').classList.add('visivel');
   kitMudou();
+  preencherListasEquip();
 }
 // origem do kit: importado (à vista, entrada + parcelas e financiamento) ou nacional (à vista e FINAME)
 function origemKit(k) { return k.origem || (k.pagamento === 'finame' ? 'nacional' : 'importado'); }
 function fecharKitPersonalizado() { document.getElementById('kit-overlay').classList.remove('visivel'); }
 function linhaInversor(v) {
-  return `<div class="kp-inv" style="display:grid;grid-template-columns:70px 110px 1fr 34px;gap:8px;margin-bottom:6px">
+  return `<div class="kp-inv" style="display:grid;grid-template-columns:60px minmax(140px,1.4fr) 80px 1fr 34px;gap:8px;margin-bottom:6px">
     <input class="admin-input kp-inv-qtd" type="number" min="1" value="${v.qtd || 1}" title="Quantidade" oninput="kitMudou()">
+    <input class="admin-input kp-inv-modelo" list="lista-equip-inv" value="${escHtml(v.modelo || '')}" placeholder="Modelo (busca)" title="Modelo do inversor: escolha da lista ou digite" oninput="escolheuInversor(this)" autocomplete="off">
     <input class="admin-input kp-inv-kw" inputmode="decimal" value="${v.kw || ''}" placeholder="kW" title="Potência de cada (kW)" oninput="kitMudou()">
     <input class="admin-input kp-inv-marca" list="lista-marcas-inv" value="${escHtml(v.marca || '')}" placeholder="Fabricante" oninput="kitMudou()">
     <button class="admin-btn-del" title="Remover" onclick="this.parentElement.remove();kitMudou()">✕</button></div>`;
@@ -97,6 +149,7 @@ function lerKitPersonalizado() {
     qtd: Math.max(1, Math.round(+r.querySelector('.kp-inv-qtd').value || 1)),
     kw: numBRDec(r.querySelector('.kp-inv-kw').value) || 0,
     marca: r.querySelector('.kp-inv-marca').value.trim(),
+    modelo: ((r.querySelector('.kp-inv-modelo') || {}).value || '').trim(),
   })).filter(i => i.kw > 0);
   const tipoSis = v('kp-tipo') || 'ongrid';
   const comBat = tipoSis === 'hibrido' || tipoSis === 'offgrid';
@@ -106,12 +159,13 @@ function lerKitPersonalizado() {
   const fmtKw = n => String(+n.toFixed(2)).replace('.', ',');
   const invTxt = invs.map(i => (i.qtd > 1 ? i.qtd + 'x ' : '') + fmtKw(i.kw) + ' kW').join(' + ') + (invs.length ? (tipoSis === 'hibrido' ? ' híbrido' : tipoSis === 'offgrid' ? ' off-grid' : '') : '');
   const marcasInv = [...new Set(invs.map(i => i.marca).filter(Boolean))];
-  const marcaMod = v('kp-mod-marca').trim();
+  const marcaMod = v('kp-mod-marca').trim(), modeloMod = v('kp-mod-modelo').trim();
+  const marcaModelo = semRepetir;
   const estr = v('kp-estr') || 'fibrocimento', estrNome = (ESTRUTURAS_KIT.find(e => e[0] === estr) || [0, estr])[1];
   const completo = qtd > 0 && w > 0 && invs.length > 0;   // sistema completo: proposta com geração e economia
   const itensAuto = [
-    qtd && w ? qtd + ' X MÓDULO FOTOVOLTAICO ' + w + 'W' + (marcaMod ? ' (' + marcaMod + ')' : '') : '',
-    ...invs.map(i => i.qtd + ' X INVERSOR ' + fmtKw(i.kw) + ' kW' + (tipoSis === 'hibrido' ? ' HÍBRIDO' : tipoSis === 'offgrid' ? ' OFF-GRID' : '') + (i.marca ? ' (' + i.marca + ')' : '')),
+    qtd && w ? qtd + ' X MÓDULO FOTOVOLTAICO ' + w + 'W' + (marcaMod || modeloMod ? ' (' + marcaModelo(marcaMod, modeloMod) + ')' : '') : '',
+    ...invs.map(i => i.qtd + ' X INVERSOR ' + fmtKw(i.kw) + ' kW' + (tipoSis === 'hibrido' ? ' HÍBRIDO' : tipoSis === 'offgrid' ? ' OFF-GRID' : '') + (i.marca || i.modelo ? ' (' + marcaModelo(i.marca, i.modelo) + ')' : '')),
     bat && bat.qtd ? bat.qtd + ' X BATERIA ' + fmtKw(bat.kwh) + ' kWh' + (bat.marca ? ' (' + bat.marca + ')' : '') + ' — total ' + fmtKw(bat.qtd * bat.kwh) + ' kWh' : '',
     completo ? 'ESTRUTURA PARA TELHADO ' + estrNome.toUpperCase() : '',
     completo ? 'CABO SOLAR PRETO E VERMELHO' : '',
@@ -134,7 +188,8 @@ function lerKitPersonalizado() {
     kwh: completo ? Math.round(kwp * FATOR_REF) : 0, inv_r: lerReais(v('kp-valor')),
     entrada: pag === 'parcelado' ? lerReais(v('kp-entrada')) : 0,
     com_pct: Math.max(0, numBRDec(v('kp-com')) || 0) / 100,
-    marca_mod: marcaMod, marca_inv: marcasInv.join(' / '), baterias: bat,
+    marca_mod: marcaMod, modelo_mod: modeloMod, marca_inv: marcasInv.join(' / '),
+    modelo_inv: [...new Set(invs.map(i => marcaModelo(i.marca, i.modelo)).filter(Boolean))].join(' / '), baterias: bat,
     itensAuto, custo: document.getElementById('kp-custo') ? lerReais(v('kp-custo')) : null,
     art: document.getElementById('kp-art') ? document.getElementById('kp-art').checked : completo,   // lança a ART no financeiro quando virar venda
   };

@@ -285,8 +285,9 @@ function montarPropostaPDF(d, fotos) {
   // ═══════════════ PÁGINA 3 — EQUIPAMENTOS E SERVIÇOS ═══════════════
   doc.addPage(); cabecalho();
   secao(3, 'EQUIPAMENTOS E SERVIÇOS', 'Soluções de qualidade, com marcas reconhecidas e certificadas.');
-  const marcaMod = d.item.marca_mod || (imp ? PROPOSTA_CFG.modulos_importado : PROPOSTA_CFG.modulos_nacional);
-  const marcaInv = d.item.marca_inv || (imp ? PROPOSTA_CFG.inversor_importado : PROPOSTA_CFG.inversor_nacional);
+  // kit personalizado com modelo escolhido (equipamentos do datasheet): mostra marca + modelo
+  const mm = [d.item.marca_mod, d.item.modelo_mod].filter(Boolean), marcaMod = (mm.length === 2 && mm[1].toUpperCase().startsWith(mm[0].toUpperCase()) ? mm[1] : mm.join(' ')) || (imp ? PROPOSTA_CFG.modulos_importado : PROPOSTA_CFG.modulos_nacional);
+  const marcaInv = d.item.modelo_inv || d.item.marca_inv || (imp ? PROPOSTA_CFG.inversor_importado : PROPOSTA_CFG.inversor_nacional);
   const equip = [
     ['Módulos fotovoltaicos', d.item.mod + ' x ' + d.potW + ' W', marcaMod, ['Alta eficiência', (anos(PROPOSTA_CFG.garantia_modulos) || '12 anos') + ' de garantia', 'Certificação Inmetro', 'Resistência a intempéries']],
     ['Inversor', 'Inversor ' + d.item.inv, marcaInv, ['Monitoramento via Wi-Fi', 'Alta confiabilidade', 'Proteções integradas', 'Garantia de ' + (anos(PROPOSTA_CFG.garantia_inversor) || '10 anos')]],
