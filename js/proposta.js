@@ -382,15 +382,31 @@ async function reimprimirProposta(id) {
 async function gerarPDF(modo) {
   if (!propostaItem || !propostaCalc) return;
   if (!window.jspdf) { alert('Não foi possível carregar o gerador de PDF. Verifique a internet e recarregue a página.'); return; }
-  const btn = document.getElementById(modo === 'compartilhar' ? 'btn-share' : 'btn-pdf');
+  const ver = modo === 'ver';   // 👁 Visualizar: abre numa aba, não salva e não baixa
+  const btn = document.getElementById(modo === 'compartilhar' ? 'btn-share' : modo === 'ver' ? 'btn-pdf' : 'btn-orcamento');
   const txtBtn = btn ? btn.textContent : '';
-  if (btn) { btn.disabled = true; btn.textContent = '⏳ Gerando…'; }
+  if (btn && modo !== 'baixar') { btn.disabled = true; btn.textContent = '⏳ Gerando…'; }
+  // a aba abre já no clique (senão o navegador bloqueia como pop-up) e recebe o PDF quando ficar pronto
+  const aba = ver ? window.open('', '_blank') : null;
+  if (aba) aba.document.write('<p style="font:16px sans-serif;padding:24px">⏳ Montando a proposta…</p>');
   try {
+    // baixar/compartilhar uma proposta ainda não salva: salva antes no CRM,
+    // para o PDF sair com o Nº do sistema e a proposta aparecer na ficha do cliente
+    if (!ver && !ultimoOrcamentoId && typeof salvarOrcamento === 'function' && typeof perfil !== 'undefined' && perfil && perfil.vendedor) {
+      if (btn && modo !== 'baixar') btn.textContent = '⏳ Salvando no CRM…';
+      await salvarOrcamento();
+      if (btn && modo !== 'baixar') btn.textContent = '⏳ Gerando…';
+    }
     const d = coletarDadosProposta();
+    if (ver && !ultimoOrcamentoId) d.numero = 'PRÉVIA';   // ainda não salva: não leva número
     const fotos = await fotosDaProposta(capaDaProposta);
-    if (!fotos.capa && !confirm('⚠ A foto de capa não carregou (internet instável?).\n\nOK = gerar o PDF sem a foto · Cancelar = tentar de novo depois')) return;
+    if (!fotos.capa && !confirm('⚠ A foto de capa não carregou (internet instável?).\n\nOK = gerar o PDF sem a foto · Cancelar = tentar de novo depois')) { if (aba) aba.close(); return; }
     const { doc, arq } = montarPropostaPDF(d, fotos);
-    if (modo === 'compartilhar') {
+    if (ver) {
+      const url = URL.createObjectURL(doc.output('blob'));
+      if (aba && !aba.closed) aba.location.href = url; else window.open(url, '_blank');
+      setTimeout(() => URL.revokeObjectURL(url), 10 * 60 * 1000);
+    } else if (modo === 'compartilhar') {
       const arquivo = new File([doc.output('blob')], arq, { type:'application/pdf' });
       try {
         await navigator.share({ files:[arquivo], title:'Proposta Energtech', text: mensagemProposta(d) });
@@ -402,9 +418,10 @@ async function gerarPDF(modo) {
     }
   } catch (e) {
     console.error(e);
+    if (aba && !aba.closed) aba.close();
     alert('Erro ao gerar o PDF: ' + e.message);
   } finally {
-    if (btn) { btn.disabled = false; btn.textContent = txtBtn; }
+    if (btn && modo !== 'baixar') { btn.disabled = false; btn.textContent = txtBtn; }
   }
 }
 

@@ -538,9 +538,20 @@ async function salvarOrcamento() {
     statusProposta('⚠ Orçamento NÃO foi salvo no sistema — entre com seu login de vendedor para salvar.', 'aviso');
     return;
   }
-  if (_salvandoOrc) return;   // clique duplo: ignora enquanto o primeiro está salvando
+  if (_salvandoOrc) { statusProposta('⏳ Ainda salvando o orçamento anterior… aguarde.', 'aviso'); return; }
   _salvandoOrc = true;
-  try { await salvarOrcamentoAgora(); } finally { _salvandoOrc = false; }
+  // nunca falha calado: erro vira mensagem na tela, e salvamento travado (> 20 s) é avisado e liberado
+  let travou = false;
+  const relogio = setTimeout(() => {
+    travou = true; _salvandoOrc = false;
+    statusProposta('⚠ O salvamento não respondeu. Recarregue a página (F5) e clique de novo em "Criar Orçamento". Se tiver o CRM aberto em outra aba, feche-a antes.', 'aviso');
+  }, 20000);
+  try { await salvarOrcamentoAgora(); }
+  catch (e) {
+    console.error('Salvar orçamento:', e);
+    statusProposta('⚠ Orçamento NÃO foi salvo: ' + ((e && e.message) || e) + '. Tire um print desta mensagem e tente de novo.', 'aviso');
+  }
+  finally { clearTimeout(relogio); if (!travou) _salvandoOrc = false; }
 }
 async function salvarOrcamentoAgora() {
   const orientacao = document.getElementById('prop-orientacao').value;

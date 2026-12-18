@@ -549,6 +549,7 @@ function abrirProposta(tipo, idx, item, calc) {
   document.getElementById('psi-kwh').textContent   = geracaoKit(item).toLocaleString('pt-BR') + ' kWh';
 
   document.getElementById('proposta-card').classList.add('visivel');
+  document.getElementById('btn-pdf').style.display = 'block';  // 👁 Visualizar: confere antes de salvar (não salva nem baixa)
   document.getElementById('btn-whats').style.display = 'none';
   document.getElementById('btn-share').style.display = 'none';
 
@@ -622,23 +623,30 @@ function capturarLocalizacao() {
   );
 }
 
-function criarOrcamento() {
+async function criarOrcamento() {
   // nenhum campo é obrigatório (proposta rápida); sem nome, sai como "Cliente"
-  salvarOrcamento();
-  // Mostra botões PDF e WhatsApp
-  document.getElementById('btn-pdf').style.display = 'block';
-  document.getElementById('btn-whats').style.display = 'block';
-  document.getElementById('btn-share').style.display = podeCompartilharPDF() ? 'block' : 'none';
-  // Feedback visual
+  // um clique: salva no CRM (Nº do sistema) e já baixa o PDF com esse número
   const btn = document.getElementById('btn-orcamento');
-  btn.textContent = '✅ Orçamento Criado!';
-  btn.style.background = '#4ade80';
-  btn.style.color = '#111';
-  setTimeout(() => {
-    btn.textContent = '📄 Criar Orçamento';
-    btn.style.background = '';
-    btn.style.color = '';
-  }, 2500);
+  if (btn.disabled) return;
+  const txt = btn.textContent;
+  btn.disabled = true; btn.textContent = '⏳ Salvando…';
+  const filaAntes = (lerLocal('etg_fila') || []).length;
+  try {
+    await Promise.race([salvarOrcamento(), new Promise(r => setTimeout(r, 21000))]);   // travou: o aviso já está na tela
+    const naFila = (lerLocal('etg_fila') || []).length > filaAntes;      // sem internet: guardado no aparelho
+    const semLogin = !perfil || !perfil.vendedor || !sb;                    // sem login de vendedor: só o PDF
+    if (!ultimoOrcamentoId && !naFila && !semLogin) return;                 // erro ao salvar: a mensagem já está na tela, não gera PDF
+    document.getElementById('btn-whats').style.display = 'block';
+    document.getElementById('btn-share').style.display = podeCompartilharPDF() ? 'block' : 'none';
+    btn.textContent = '⏳ Gerando PDF…';
+    await gerarPDF('baixar');
+    btn.textContent = ultimoOrcamentoId ? '✅ Orçamento Nº ' + String(ultimoOrcamentoId).padStart(5, '0') + ' salvo' : '✅ PDF gerado';
+    btn.style.background = '#4ade80'; btn.style.color = '#111';
+    setTimeout(() => { btn.textContent = txt; btn.style.background = ''; btn.style.color = ''; }, 3000);
+  } finally {
+    btn.disabled = false;
+    if (btn.textContent.startsWith('⏳')) btn.textContent = txt;
+  }
 }
 
 

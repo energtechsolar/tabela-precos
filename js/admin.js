@@ -134,7 +134,7 @@ document.addEventListener('keydown', e => {
   if ((e.ctrlKey || e.metaKey) && (e.key === 'p' || e.key === 'P') && propostaItem && propostaCalc
       && document.getElementById('proposta-card').classList.contains('visivel')) {
     e.preventDefault();
-    gerarPDF('baixar');
+    gerarPDF('ver');   // Ctrl+P = visualizar (salvar é no "Criar Orçamento")
   }
 });
 
