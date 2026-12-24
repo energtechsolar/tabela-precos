@@ -19,7 +19,7 @@ function pagFinanciado(l) {
 
 // nome padrão dos arquivos: Tipo_Nome-do-Cliente_3,72kWp_AAAA-MM-DD_N01281.pdf
 function nomeArquivoPadrao(tipo, nome, kwp, numero, quando) {
-  const limpa = t => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^A-Za-z0-9 ]+/g, ' ').trim().replace(/\s+/g, '-');
+  const limpa = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9 ]+/g, ' ').trim().replace(/\s+/g, '-');
   const h = quando ? new Date(quando) : new Date(), data = h.getFullYear() + '-' + String(h.getMonth() + 1).padStart(2, '0') + '-' + String(h.getDate()).padStart(2, '0');
   const pot = (Math.round((+kwp || 0) * 100) / 100).toLocaleString('pt-BR', { maximumFractionDigits:2 }) + 'kWp';
   const num = String(numero || '').startsWith('S') ? String(numero) : 'N' + String(numero || '').padStart(5, '0');
@@ -125,7 +125,7 @@ async function paraJpeg(f) {
     'instalacoes.html': ['js/agenda-extra.js?v=20261118a', 'js/obras-dias.js?v=20261125d', 'js/instalacoes-lista.js?v=20261201a', 'js/instalacoes-calendario.js?v=20261207a'],
     'equipe.html': ['js/equipe-dias.js?v=20261125d', 'js/equipe-areceber-dias.js?v=20261201a'],
     'financeiro.html': ['js/obra-resumo.js?v=20261118a', 'js/financeiro-receber.js?v=20261210a', 'js/financeiro-simples.js?v=20261203a'],
-    'conversas.html': ['js/leo-conversas.js?v=20261118a', 'js/conversas-ux.js?v=20261125b', 'js/whatsapp-bsuid.js?v=20261204a'],
+    'conversas.html': ['js/leo-conversas.js?v=20261118a', 'js/conversas-ux.js?v=20261125b', 'js/whatsapp-bsuid.js?v=20261204a', 'js/modelos-conversas.js?v=20261224a'],
     'equipamentos.html': [],
     'crm.html': ['js/contrato-v2.js?v=20261215a', 'js/parcelas.js?v=20261125q', 'js/ganho-pagamento.js?v=20261125q', 'js/kanban-rolagem.js?v=20261207a', 'js/projeto-botao.js?v=20261209a', 'js/financiamento.js?v=20261210a'],
     'index.html': ['js/weg-kit.js?v=20261126b', 'js/weg-admin.js?v=20261126b', 'js/weg-proposta.js?v=20261126d', 'js/pagamento.js?v=20261125m', 'js/hibridos.js?v=20261126a', 'js/kit-amarrado.js?v=20261202a'],
