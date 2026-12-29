@@ -607,3 +607,27 @@ async function salvarConfig() {
 }
 
 
+
+// ── Painel admin: barra de rolagem horizontal fixa no rodapé da janela (sem precisar descer até o fim da tabela) ──
+(function () {
+  function montar(wrap) {
+    if (wrap._barraFixa) return;
+    const barra = document.createElement('div'); barra.className = 'rolagem-fixa';
+    const miolo = document.createElement('div'); barra.appendChild(miolo);
+    wrap.after(barra); wrap._barraFixa = barra;
+    // sincroniza as duas barras (só copia quando a posição é diferente, então não entra em laço)
+    barra.addEventListener('scroll', () => { if (Math.abs(wrap.scrollLeft - barra.scrollLeft) > 1) wrap.scrollLeft = barra.scrollLeft; });
+    wrap.addEventListener('scroll', () => { if (Math.abs(barra.scrollLeft - wrap.scrollLeft) > 1) barra.scrollLeft = wrap.scrollLeft; });
+    const ajustar = () => {
+      miolo.style.width = wrap.scrollWidth + 'px';
+      barra.style.display = wrap.scrollWidth > wrap.clientWidth + 2 ? '' : 'none';   // tabela cabe inteira: sem barra
+    };
+    if (window.ResizeObserver) {
+      const ro = new ResizeObserver(ajustar); ro.observe(wrap);
+      const t = wrap.querySelector('table'); if (t) ro.observe(t);
+    }
+    ajustar();
+  }
+  function iniciar() { document.querySelectorAll('#admin-overlay .admin-modal div[style*="overflow-x"]').forEach(montar); }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', iniciar); else iniciar();
+})();
