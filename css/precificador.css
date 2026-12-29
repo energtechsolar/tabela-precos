@@ -384,3 +384,9 @@
     #aviso-impressao h1 { font-size:20px; margin-bottom:12px; }
     #aviso-impressao p { font-size:14px; margin:6px 0; }
   }
+  /* painel admin: barra de rolagem horizontal fixa no rodapé da janela */
+  .rolagem-fixa { position:sticky; bottom:-28px; z-index:3; overflow-x:auto; overflow-y:hidden; height:16px; margin:0 -4px 12px; background:var(--card); border-top:1px solid var(--borda); }
+  .rolagem-fixa > div { height:1px; }
+  .rolagem-fixa::-webkit-scrollbar { height:12px; }
+  .rolagem-fixa::-webkit-scrollbar-thumb { background:#555; border-radius:6px; }
+  .rolagem-fixa::-webkit-scrollbar-track { background:#1a1a1a; }
